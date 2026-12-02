@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Heebo:wght@400;500;700&family=Rubik:wght@500;600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 
@@ -47,12 +47,13 @@
         </div>
         <label class="f">מייל<input id="up-email" type="email" autocomplete="email" required dir="ltr"></label>
         <label class="f">טלפון<input id="up-phone" type="tel" autocomplete="tel" inputmode="tel" required dir="ltr" placeholder="050-0000000" pattern="[0-9+\-\s]{9,15}" title="מספר טלפון, למשל 050-1234567"></label>
+        <label class="f" id="up-coach-l" hidden>המאמן/ת שלי<select id="up-coach"></select></label>
         <label class="f">סיסמה<input id="up-pw" type="password" autocomplete="new-password" minlength="8" required dir="ltr"></label>
         <ul class="pwrules" id="pw-rules"><li data-r="len">לפחות 8 תווים</li><li data-r="let">אות באנגלית</li><li data-r="num">מספר</li></ul>
         <label class="f">אימות סיסמה<input id="up-pw2" type="password" autocomplete="new-password" required dir="ltr"></label>
         <p class="err" id="up-err" role="alert"></p>
         <button class="btn wide" type="submit">שליחת בקשת הרשמה</button>
-        <p class="small muted" style="margin:0;text-align:center">אחרי ההרשמה המאמן יאשר את החשבון, ואז אפשר להתחיל.</p>
+        <p class="small muted" style="margin:0;text-align:center">אחרי ההרשמה המאמן/ת יאשרו את החשבון, ואז אפשר להתחיל.</p>
       </form>
 
       <form class="form" id="f-forgot" hidden>
@@ -99,6 +100,8 @@
     <div class="note install" id="install-tip" hidden style="margin-bottom:10px"></div>
     <div class="note install" id="rem-tip" hidden style="margin-bottom:10px"></div>
     <div class="note coach" id="coach-note" hidden></div>
+    <section class="coach-card" id="coach-card" hidden></section>
+    <div id="fb-new"></div>
     <div class="streak-row" id="streak-row"></div>
     <div id="nudges"></div>
     <div class="card summary">
@@ -158,6 +161,7 @@
         <input id="m-photo" type="file" accept="image/*" capture="environment" hidden>
         <button class="btn small ghost" type="button" id="same-yday">כמו אתמול</button>
       </div>
+      <div class="note share-card" id="m-share" hidden></div>
       <div class="chips" id="presets" style="margin:10px 0 0"></div>
       <div class="list" id="meal-list" style="margin-top:10px"></div>
       <details class="more" style="margin-top:10px"><summary>יודע את הקלוריות? הוספה ידנית</summary>
@@ -316,6 +320,20 @@
   <main id="v-admin" hidden>
     <div id="adm-list-view">
       <div class="kpis" id="adm-kpis" style="margin-top:6px"></div>
+      <label class="f" id="adm-coach-l" hidden style="margin-top:10px">מציג לקוחות של<select id="adm-coach"></select></label>
+      <details class="more card" id="adm-me" style="margin-top:12px"><summary>📌 מה הלקוחות שלך רואים: משימה שבועית, קבוצה ומפגש</summary>
+        <form class="form" id="adm-me-form" style="margin-top:10px">
+          <label class="f">המשימה של השבוע (לכל הלקוחות שלך)<textarea id="me-task" rows="2" placeholder="למשל: 8,000 צעדים ביום וצילום של כל ארוחה"></textarea></label>
+          <label class="f">קישור לקבוצת הוואטסאפ של הקהילה<input id="me-group" type="url" dir="ltr" placeholder="https://chat.whatsapp.com/..."></label>
+          <label class="f">המפגש / האימון הבא<input id="me-session" placeholder="למשל: יום ג׳ 19:00, אימון קבוצתי בפארק"></label>
+          <label class="f">הטלפון שלך (לכפתור "שאל את המאמן")<input id="me-phone" type="tel" dir="ltr" inputmode="tel" placeholder="050-0000000"></label>
+          <div class="actions"><button class="btn" type="submit">שמור</button></div>
+        </form>
+      </details>
+      <section id="adm-rel-sec" hidden>
+        <div class="sec-head"><h2>🧡 הקשר עם הלקוחות</h2></div>
+        <div id="adm-rel"></div>
+      </section>
       <section id="adm-pend-sec" hidden>
         <div class="sec-head"><h2>🔔 בקשות הרשמה חדשות</h2><span class="pill bad" id="adm-pend-n"></span></div>
         <div class="list pend-list" id="adm-pend"></div>
@@ -336,6 +354,13 @@
       <div class="actions" style="margin-top:6px"><button class="btn small ghost" type="button" id="adm-back">→ כל הלקוחות</button></div>
       <h2 id="ad-name" style="margin-top:12px;font-size:1.4rem"></h2>
       <div class="small muted" id="ad-sub" style="margin-top:2px"></div>
+      <div class="actions" style="margin-top:10px"><a class="btn small wa" id="ad-wa-direct" target="_blank" rel="noopener" hidden>💬 וואטסאפ</a><button class="btn small ghost" type="button" id="ad-talked">דיברנו ✓</button><span class="small muted" id="ad-contact"></span></div>
+      <div class="card" id="ad-admin" hidden style="margin-top:10px">
+        <label class="f">מאמן/ת<select id="ad-coach"></select></label>
+        <div class="actions" style="margin-top:8px"><button class="btn small ghost" type="button" id="ad-make-coach">הפוך את החשבון הזה למאמן</button></div>
+      </div>
+      <section id="ad-wi-sec" hidden><div class="sec-head"><h2>⚖️ משוב לשקילה</h2></div><div class="card" id="ad-wi"></div></section>
+      <section id="ad-ml-sec" hidden><div class="sec-head"><h2>🍽️ ארוחות אחרונות</h2><span class="small muted">תגובה קטנה עושה הבדל גדול</span></div><div class="list" id="ad-ml"></div></section>
       <div class="metrics" id="ad-metrics" style="margin-top:10px"></div>
       <section><div class="sec-head"><h2>משקל</h2></div><div class="chart" id="ad-chart"></div></section>
       <section><div class="sec-head"><h2>14 הימים האחרונים</h2></div><div class="list scroll-x"><table class="tbl num" id="ad-days"></table></div></section>
@@ -351,6 +376,7 @@
             <label class="f">משקל יעד<input id="ad-goal" type="number" step="0.1" inputmode="decimal"></label>
           </div>
           <div class="chips" id="ad-tpl" style="margin:0"></div>
+          <label class="f">📌 משימה אישית לשבוע (אם ריק: המשימה הכללית שלך)<input id="ad-task"></label>
           <label class="f">הודעה מהמאמן (מופיעה ללקוח בדף הבית)<textarea id="ad-note" rows="3"></textarea></label>
           <div class="actions"><button class="btn" type="submit">שמור ללקוח</button><a class="btn small wa" id="ad-wa" target="_blank" rel="noopener" hidden>שלח גם בוואטסאפ</a></div>
         </form>
@@ -375,7 +401,7 @@
 <div class="toast" id="toast" hidden></div>
 
 <script src="vendor/supabase-2.57.4.js"></script>
-<script src="config.js?v=9"></script>
-<script src="app.js?v=9"></script>
+<script src="config.js?v=10"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

@@ -305,3 +305,27 @@ nav.tabs button{position:relative}
 .btn.ok{background:var(--good);color:#04210f;box-shadow:none}
 .btn.no{background:transparent;border:1px solid rgb(255 77 87 / .6);color:var(--bad);box-shadow:none}
 #adm-pend-sec .list{border-color:rgb(255 77 87 / .5)}
+/* coach card: the coach stays close */
+.coach-card{margin:0 0 12px;padding:14px;border-radius:18px;background:linear-gradient(160deg,rgb(255 106 43 / .16),var(--surface) 60%);border:1px solid rgb(255 106 43 / .45)}
+.cc-head{display:flex;align-items:center;gap:10px}
+.cc-ava{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:1.15rem;background:linear-gradient(135deg,var(--accent2),var(--accent));color:var(--accent-ink)}
+.cc-who{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.cc-who .small{color:var(--muted)}
+.cc-task{margin-top:12px;padding:10px 12px;border-radius:14px;background:rgb(0 0 0 / .25);border:1px dashed rgb(255 160 58 / .55)}
+.cc-eyebrow{font-size:.78rem;font-weight:700;color:var(--accent2);margin-bottom:2px}
+.cc-note{margin-top:10px;font-size:.9rem}.cc-note b{color:var(--accent2)}
+.cc-comm{margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:.88rem}
+.fbnew{margin:0 0 12px;border-color:rgb(53 214 138 / .5);color:var(--fg)}
+.fbnew>div+div{margin-top:6px}
+.fbm{margin-top:4px;font-size:.82rem;color:var(--fg);background:rgb(255 160 58 / .12);border-radius:10px;padding:4px 8px;display:inline-block}
+.share-card{margin-top:10px;border-color:rgb(37 211 102 / .55);color:var(--fg)}
+.rel-h{font-size:.85rem;font-weight:700;margin:12px 0 6px;color:var(--accent2)}
+.rel{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;margin-bottom:6px}
+.rel-main{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;text-align:start;background:none;border:0;color:var(--fg);padding:0;font:inherit;cursor:pointer}
+.reacts{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.react{width:38px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);font-size:1.05rem;cursor:pointer}
+.react.on{border-color:var(--accent);background:rgb(255 106 43 / .2)}
+.cmt{display:flex;gap:6px;margin-top:6px}.cmt input{flex:1;min-width:0;font:inherit;padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);color:var(--fg)}
+.mrow{align-items:flex-start}
+.ctag{background:rgb(255 106 43 / .18);color:var(--accent2)}
+.pcoach{display:block;margin-top:4px}.pcoach select{font:inherit;padding:3px 6px;border-radius:8px;background:var(--surface2);color:var(--fg);border:1px solid var(--line)}

@@ -16,7 +16,7 @@ function tryLS(fn) { try { return fn(); } catch (e) { return null; } }
 // Generic starting point for a new client (the coach adjusts per client). Marked as an estimate until they fill in their data.
 const DEFAULTS = { sex: "m", weight: null, height: null, age: null, maintenance: 2000, deficit: 500, proteinTarget: 120, goalWeight: null, mealsPerDay: 5 };
 const CFG = window.FV_CONFIG || {};
-const S = { uid: null, name: "", username: "", email: "", phone: "", isOwner: false, settings: { ...DEFAULTS }, fstats: { counts: {}, last: {} }, coachNote: "", saved: [], days: {}, weighins: {}, date: todayStr(), tab: "today", wkKind: "strength" };
+const S = { uid: null, name: "", username: "", email: "", phone: "", isOwner: false, settings: { ...DEFAULTS }, fstats: { counts: {}, last: {} }, coachNote: "", coach: null, feedback: [], weekTask: "", isAdmin: false, saved: [], days: {}, weighins: {}, date: todayStr(), tab: "today", wkKind: "strength" };
 
 /* ---------- calculations ---------- */
 function paceMin(p) { if (p == null || p === "") return null; const s = String(p).trim(); if (s.includes(":")) { const [m, sec] = s.split(":").map(Number); return m + (sec || 0) / 60; } const n = Number(s); return isFinite(n) && n > 0 ? n : null; }
@@ -113,6 +113,7 @@ function profileToState(p) {
   S.settings = { ...DEFAULTS, ...(p.settings || {}) };
   S.fstats = { counts: { ...((p.fstats || {}).counts || {}) }, last: { ...((p.fstats || {}).last || {}) } };
   S.saved = Array.isArray(p.saved) ? p.saved : []; S.coachNote = p.coach_note || "";
+  S.weekTask = p.week_task || ""; S.isAdmin = S.isOwner && !!p.is_admin;
 }
 async function loadMine() {
   const [p, days, wis] = await Promise.all([
@@ -125,6 +126,7 @@ async function loadMine() {
   profileToState(p.data);
   S.days = {}; days.forEach(r => S.days[r.date] = { date: r.date, meals: r.meals || [], workouts: r.workouts || [], water: r.water || 0 });
   S.weighins = {}; wis.forEach(r => S.weighins[r.date] = { date: r.date, ...(r.data || {}) });
+  await loadCoach();
 }
 
 /* photos: private storage, shown through short-lived signed links */
@@ -147,7 +149,66 @@ function hydratePhotos() {
 }
 const phImg = (path, cls, alt) => `<img class="${cls} photo-ph" data-ph="${esc(path)}" alt="${esc(alt || "")}" loading="lazy">`;
 function showStatus(t) { const el = $("status"); el.textContent = t; el.hidden = !t; }
-let toastT; function toast(t) { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 1900); }
+let toastT; function toast(t, ms) { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, ms || 1900); }
+
+/* ---------- the coach, close to the client ---------- */
+const coachName = () => (S.coach && S.coach.name) || "המאמן";
+const coachInfo = () => (S.coach && S.coach.info) || {};
+const isMyOwnCoach = () => !!S.coach && S.coach.id === S.uid;
+const safeUrl = u => /^https?:\/\/\S+$/i.test(String(u || "").trim()) ? String(u).trim() : "";
+const firstOf = p => String((p && (p.first_name || p.full_name || p.username || p.email)) || "").trim().split(/\s+/)[0] || "";
+function askBtn(cls, text) {
+  if (!S.coach || isMyOwnCoach()) return "";
+  const l = waLink(S.coach.phone, text || `היי ${coachName()}, יש לי שאלה: `); if (!l) return "";
+  return `<a class="btn small wa ${cls || ""}" href="${esc(l)}" target="_blank" rel="noopener">💬 שאל את ${esc(coachName())}</a>`;
+}
+async function loadCoach() {
+  try { const { data, error } = await sb.rpc("my_coach"); S.coach = error || !data ? null : data; } catch (_) { S.coach = null; }
+  try {
+    const { data, error } = await sb.from("feedback").select("id,coach_id,kind,ref,ref_date,emoji,body,created,seen").eq("client_id", S.uid).gte("created", new Date(Date.now() - 90 * 864e5).toISOString()).order("created");
+    S.feedback = error ? [] : data || [];
+  } catch (_) { S.feedback = []; }
+}
+function renderCoachCard() {
+  const el = $("coach-card"), c = S.coach;
+  if (!c) { el.hidden = true; $("coach-note").hidden = !S.coachNote; if (S.coachNote) $("coach-note").innerHTML = `<b>הודעה מהמאמן:</b> ${esc(S.coachNote)}`; renderNewFeedback(); return; }
+  $("coach-note").hidden = true; el.hidden = false;
+  const n = esc(coachName()), own = isMyOwnCoach(), info = coachInfo();
+  const task = S.weekTask || info.task || "", group = safeUrl(info.group), session = info.session || "";
+  el.innerHTML = `<div class="cc-head"><span class="cc-ava" aria-hidden="true">${esc(coachName().slice(0, 1))}</span><div class="cc-who"><b>${n}</b><span class="small">${own ? "ככה הלקוחות שלך רואים את הכרטיס" : "המאמן/ת שלך"}</span></div>${askBtn()}</div>`
+    + (task ? `<div class="cc-task"><div class="cc-eyebrow">📌 המשימה של השבוע מ${n}</div><div>${esc(task)}</div></div>` : own ? `<div class="small muted">עוד אין משימה שבועית. מגדירים אותה בלשונית ניהול.</div>` : "")
+    + (S.coachNote ? `<div class="cc-note"><b>הודעה מ${n}:</b> ${esc(S.coachNote)}</div>` : "")
+    + (group || session ? `<div class="cc-comm">${session ? `<span>🗓️ המפגש הבא: <b>${esc(session)}</b></span>` : ""}${group ? `<a class="btn small ghost" href="${esc(group)}" target="_blank" rel="noopener">👥 לקבוצת הקהילה</a>` : ""}</div>` : "");
+  renderNewFeedback();
+}
+function mealOf(f) { return (((S.days[f.ref_date] || {}).meals) || []).find(m => m.id === f.ref); }
+function fbLine(f) {
+  if (f.kind === "weigh") return `<b>💬 ${esc(coachName())} על השקילה שלך:</b> ${esc(f.body || f.emoji)}`;
+  const m = mealOf(f);
+  return `<b>${esc(coachName())} הגיב/ה לארוחה שלך ${esc(f.emoji || "💬")}</b>${f.body ? " " + esc(f.body) : ""}${m ? ` <span class="small muted">(${esc(m.name.split(" + ")[0].slice(0, 40))})</span>` : ""}`;
+}
+function renderNewFeedback() {
+  const fresh = (S.feedback || []).filter(f => !f.seen);
+  $("fb-new").innerHTML = fresh.length ? `<div class="note fbnew">${fresh.slice(-4).map(f => `<div>${fbLine(f)}</div>`).join("")}<div class="actions" style="margin-top:8px"><button class="btn small" type="button" id="fb-thanks">תודה 🙏</button>${askBtn("", `היי ${coachName()}, ראיתי את התגובה שלך 🙏 `)}</div></div>` : "";
+}
+$("fb-new").addEventListener("click", async e => {
+  if (e.target.id !== "fb-thanks") return;
+  (S.feedback || []).forEach(f => f.seen = true); renderNewFeedback();
+  try { await sb.rpc("feedback_seen"); } catch (_) {}
+});
+function mealFb(m) {
+  const fs = (S.feedback || []).filter(f => f.kind === "meal" && f.ref === m.id); if (!fs.length) return "";
+  return fs.map(f => `<div class="fbm">${esc(f.emoji)} ${esc(coachName())}${f.body ? ": " + esc(f.body) : ""}</div>`).join("");
+}
+function weighFb(d) {
+  const f = (S.feedback || []).filter(x => x.kind === "weigh" && x.ref === d).pop();
+  if (f) return `<div class="fbm">💬 ${esc(coachName())}: ${esc(f.body || f.emoji)}</div>`;
+  return S.coach && !isMyOwnCoach() && d >= addDays(todayStr(), -7) ? `<div class="small muted">המשוב מ${esc(coachName())} בדרך 💬</div>` : "";
+}
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState !== "visible" || !S.uid || S.status !== "approved") return;
+  const before = (S.feedback || []).length; await loadCoach(); if ((S.feedback || []).length !== before || S.tab === "today") renderToday();
+});
 
 /* ---------- render: today ---------- */
 function render() { renderToday(); renderBody(); renderGoals(); if (S.uid) renderAccount(); }
@@ -155,7 +216,7 @@ function renderToday() {
   const c = dayCalc(S.date);
   $("d-pick").value = S.date;
   if (S.tab === "today") $("hdr-title").textContent = S.date === todayStr() ? "היום" : heDate(S.date);
-  $("coach-note").hidden = !S.coachNote; if (S.coachNote) $("coach-note").innerHTML = `<b>הודעה מהמאמן:</b> ${esc(S.coachNote)}`;
+  renderCoachCard();
   $("e-maint").textContent = fmt(c.maint); $("e-burn").textContent = "+" + fmt(c.ex); $("e-def").textContent = "−" + fmt(c.def); $("e-budget").textContent = fmt(c.budget);
   $("k-goal").textContent = fmt(c.budget); $("k-eaten").textContent = fmt(c.eaten); $("k-burn").textContent = "+" + fmt(c.ex);
   const over = c.left < 0;
@@ -169,7 +230,7 @@ function renderToday() {
   $("ring-prot").style.strokeDashoffset = String(257.6 * (1 - (pt ? Math.min(1, c.prot / pt) : 0)));
   allPresets = savedMeals(); $("presets").innerHTML = allPresets.length ? allPresets.map((p, i) => `<button class="chip" data-preset="${i}">★ ${esc(p.name.split(":")[0].slice(0, 28))}</button>`).join("") : `<span class="small muted">טיפ: לחץ ★ ליד ארוחה כדי לשמור אותה, ואז תוסיף אותה בלחיצה אחת.</span>`;
   $("meal-tot").textContent = c.meals.length ? `${c.meals.length} ארוחות · ${fmt(c.eaten)} קק״ל` : ""; renderPace(c);
-  $("meal-list").innerHTML = c.meals.length ? c.meals.map(m => `<div class="row">${thumb(m)}<div class="main"><div class="name">${esc(m.name)}${m.guess ? ' <span class="tag guess">הערכה</span>' : ""}</div><div class="meta num">${r0(m.protein)} גר׳ חלבון</div></div><div class="val num">${fmt(m.kcal)}</div><button class="x" data-fav="${esc(m.id)}" aria-label="שמור כארוחה קבועה" style="color:${savedMeals().some(x => x.name === m.name) ? "var(--accent2)" : ""}">★</button><button class="x" data-del-meal="${esc(m.id)}" aria-label="מחק">×</button></div>`).join("") : `<div class="empty">עוד לא נרשמו ארוחות. חפש מזון למעלה או בחר ארוחה קבועה.</div>`;
+  $("meal-list").innerHTML = c.meals.length ? c.meals.map(m => `<div class="row">${thumb(m)}<div class="main"><div class="name">${esc(m.name)}${m.guess ? ' <span class="tag guess">הערכה</span>' : ""}</div><div class="meta num">${r0(m.protein)} גר׳ חלבון</div>${mealFb(m)}</div><div class="val num">${fmt(m.kcal)}</div><button class="x" data-fav="${esc(m.id)}" aria-label="שמור כארוחה קבועה" style="color:${savedMeals().some(x => x.name === m.name) ? "var(--accent2)" : ""}">★</button><button class="x" data-del-meal="${esc(m.id)}" aria-label="מחק">×</button></div>`).join("") : `<div class="empty">עוד לא נרשמו ארוחות. חפש מזון למעלה או בחר ארוחה קבועה.</div>`;
   renderGallery(c.meals);
   const kg = weightOn(S.date);
   $("wk-tot").textContent = c.wks.length ? `+${fmt(c.ex)} קק״ל ליעד` : "";
@@ -208,7 +269,7 @@ function renderPace(c) {
   $("pace").className = "pace " + p.cls;
   $("pace").innerHTML = `<div class="pace-top"><b>${p.title}</b><span class="mdots" aria-label="${p.n} מתוך ${p.plan} ארוחות">${dots}</span></div><div class="pace-msg">${p.msg}</div>
     <div class="pbar" aria-hidden="true"><i style="width:${fill}%"></i>${p.isToday && p.frac > 0 && p.frac < 1 ? `<em style="inset-inline-start:${p.frac * 100}%" title="איפה כדאי להיות עכשיו"></em>` : ""}</div>
-    <div class="small pace-leg">${p.isToday && p.frac > 0 && p.frac < 1 ? "הקו הלבן = איפה כדאי להיות בשעה הזו" : ""}</div>`;
+    <div class="small pace-leg">${p.isToday && p.frac > 0 && p.frac < 1 ? "הקו הלבן = איפה כדאי להיות בשעה הזו" : ""}</div>${p.isToday && (p.cls === "warn" || p.cls === "bad") ? `<div style="margin-top:8px">${askBtn("", `היי ${coachName()}, אני קצת מחוץ לקצב היום. מה כדאי לי לאכול בהמשך?`)}</div>` : ""}`;
 }
 
 /* ---------- render: body / goals / chat ---------- */
@@ -227,7 +288,7 @@ function renderBody() {
   rows.push(["גירעון בפועל (7 ימים אחרונים)", avg == null ? `<span class="muted">יופיע אחרי יום מלא של רישום</span>` : `<b class="${avg >= def * 0.85 ? "good" : "bad"}">${fmt(avg)} קק״ל ביום</b> <span class="muted">(${logged.length} ימים)</span>`]);
   $("proj").innerHTML = rows.map(r => `<div class="row"><div class="main"><div class="meta">${r[0]}</div><div class="num">${r[1]}</div></div></div>`).join("");
   const ds = Object.keys(S.weighins).sort().reverse();
-  $("wi-list").innerHTML = ds.length ? ds.map((d, i) => { const w = S.weighins[d]; const prev = ds[i + 1] ? S.weighins[ds[i + 1]] : null; const df = prev ? w.weight - prev.weight : null; const extra = [w.fat != null ? `שומן ${w.fat}%` : "", w.muscle != null ? `שריר ${w.muscle}` : "", w.water != null ? `מים ${w.water}%` : "", w.visceral != null ? `ויסצרלי ${w.visceral}` : ""].filter(Boolean).join(" · "); return `<div class="row"><div class="main"><div class="name num">${Number(w.weight).toFixed(1)} ק״ג</div><div class="meta">${heDate(d)}${extra ? " · " + esc(extra) : ""}</div></div><div class="val num small ${df == null ? "muted" : df <= 0 ? "good" : "bad"}">${df == null ? "" : sg(df)}</div><button class="x" data-del-wi="${d}" aria-label="מחק שקילה">×</button></div>`; }).join("") : `<div class="empty">אין עדיין שקילות.</div>`;
+  $("wi-list").innerHTML = ds.length ? ds.map((d, i) => { const w = S.weighins[d]; const prev = ds[i + 1] ? S.weighins[ds[i + 1]] : null; const df = prev ? w.weight - prev.weight : null; const extra = [w.fat != null ? `שומן ${w.fat}%` : "", w.muscle != null ? `שריר ${w.muscle}` : "", w.water != null ? `מים ${w.water}%` : "", w.visceral != null ? `ויסצרלי ${w.visceral}` : ""].filter(Boolean).join(" · "); return `<div class="row"><div class="main"><div class="name num">${Number(w.weight).toFixed(1)} ק״ג</div><div class="meta">${heDate(d)}${extra ? " · " + esc(extra) : ""}</div>${weighFb(d)}</div><div class="val num small ${df == null ? "muted" : df <= 0 ? "good" : "bad"}">${df == null ? "" : sg(df)}</div><button class="x" data-del-wi="${d}" aria-label="מחק שקילה">×</button></div>`; }).join("") : `<div class="empty">אין עדיין שקילות.</div>`;
   if (!$("wi-date").value) $("wi-date").value = todayStr();
   renderBodyExtras();
 }
@@ -278,7 +339,8 @@ $("wi-form").addEventListener("submit", async e => {
   if (wiPhoto) { try { o.photo = await uploadPhoto(wiPhoto); } catch (_) { toast("התמונה לא נשמרה"); } }
   saveWeigh(d, o);
   if (d >= (Object.keys(S.weighins).sort().pop() || "")) { S.settings.weight = kg; saveSettings(); }
-  ["wi-kg", "wi-bmi"].concat(FIELDS.map(f => f[1])).forEach(id => $(id).value = ""); wiPhoto = null; $("wi-photo-prev").hidden = true; toast("השקילה נשמרה");
+  ["wi-kg", "wi-bmi"].concat(FIELDS.map(f => f[1])).forEach(id => $(id).value = ""); wiPhoto = null; $("wi-photo-prev").hidden = true;
+  toast(S.coach && !isMyOwnCoach() ? `השקילה נשמרה ✓ המשוב מ${coachName()} בדרך 💬` : "השקילה נשמרה", 4000);
   if (prevW.length) checkKgMilestone(prevMin, kg);
 });
 $("wi-list").addEventListener("click", e => { const b = e.target.closest("[data-del-wi]"); if (b) saveWeigh(b.dataset.delWi, null); });
@@ -352,13 +414,38 @@ $("m-save").onclick = async () => {
   const name = items.map(i => `${i.name} ${i.amt} ${i.unit}`).join(" + ") || "ארוחה בתמונה";
   const meal = { id: uid(), name: name.slice(0, 200), kcal: r0(t.kcal), protein: Math.round(t.protein * 10) / 10, items, t: Date.now() };
   if (plate.some(p => p.guess)) meal.guess = true;
+  const shareBlob = pendingPhoto ? pendingPhoto.blob : null;
   if (pendingPhoto) { try { meal.photo = await uploadPhoto(pendingPhoto.blob); urlCache[meal.photo] = { u: pendingPhoto.url, t: Date.now() }; pendingPhoto.keep = true; } catch (e) { toast("התמונה לא נשמרה, הארוחה כן"); } }
   dayObj(S.date).meals.push(meal); saveDay(S.date);
   const fs = { counts: { ...(S.fstats.counts || {}) }, last: { ...(S.fstats.last || {}) } };
   plate.forEach(p => { if (p.fid) { fs.counts[p.fid] = (fs.counts[p.fid] || 0) + 1; fs.last[p.fid] = Number(p.amt) || FOOD[p.fid].def; } });
   S.fstats = fs; saveProfile({ fstats: fs });
   plate = []; clearPhoto(); $("f-search").value = ""; openPicker(false); renderPlate(); btn.disabled = false; toast("הארוחה נשמרה");
+  if (shareBlob) offerShare(shareBlob, meal);
 };
+/* send the meal photo to the coach's WhatsApp, so the coach answers there (free: the phone's share sheet) */
+let shareItem = null;
+function offerShare(blob, meal) {
+  if (!S.coach || isMyOwnCoach()) return;
+  const text = `🍽️ ${meal.name.slice(0, 120)}\n${fmt(meal.kcal)} קק״ל · ${r0(meal.protein)} ג׳ חלבון`;
+  shareItem = { file: new File([blob], "meal.jpg", { type: "image/jpeg" }), text };
+  const n = esc(coachName());
+  $("m-share").innerHTML = `<b>📤 לשלוח את הארוחה ל${n}?</b> ${n} יוכל/תוכל לענות לך ישר בוואטסאפ.<div class="actions" style="margin-top:8px"><button class="btn small wa" type="button" id="m-share-go">שלח ל${n} בוואטסאפ</button><button class="linkbtn" type="button" id="m-share-x">לא עכשיו</button></div>`;
+  $("m-share").hidden = false;
+}
+$("m-share").addEventListener("click", async e => {
+  if (e.target.id === "m-share-x") { $("m-share").hidden = true; shareItem = null; return; }
+  if (e.target.id !== "m-share-go" || !shareItem) return;
+  const it = shareItem;
+  if (navigator.canShare && navigator.canShare({ files: [it.file] })) {
+    try { await navigator.share({ files: [it.file], text: it.text }); $("m-share").hidden = true; shareItem = null; toast(`בחר את הצ׳אט עם ${coachName()} ושלח 👍`); return; }
+    catch (err) { if (err && err.name === "AbortError") return; }
+  }
+  // No image sharing on this phone: open the chat with the text; the photo is attached by hand.
+  const l = waLink(S.coach.phone, `היי ${coachName()}, הנה הארוחה שלי:\n${it.text}`);
+  if (!l) return toast(`ל${coachName()} עוד אין מספר וואטסאפ באפליקציה`);
+  window.open(l, "_blank", "noopener"); $("m-share").hidden = true; shareItem = null;
+});
 function thumb(m) { return m.photo ? phImg(m.photo, "thumb", "") : ""; }
 function renderGallery(meals) {
   const ph = meals.filter(m => m.photo); $("gal-sec").hidden = !ph.length; $("gal-count").textContent = ph.length ? ph.length + " תמונות" : "";
@@ -368,12 +455,15 @@ function renderGallery(meals) {
 
 
 /* ---------- admin (coach) ---------- */
-const INVITE = "היי! 💪 מצטרפים ל-FIT&VIBE, האפליקציה שלנו למעקב אוכל, אימונים ושקילות.\n1. פתחו את הקישור (בספארי באייפון / כרום באנדרואיד)\n2. לחצו \"הרשמה\" ובחרו שם משתמש וסיסמה\n3. לחצו \"הוסף למסך הבית\" כדי שהאפליקציה תהיה אצלכם כמו כל אפליקציה\n\n";
-let clients = [], admCur = null, pending = [];
+const INVITE = "היי! 💪 מצטרפים ל-FIT&VIBE, האפליקציה שלנו למעקב אוכל, אימונים ושקילות.\n1. פתחו את הקישור (בספארי באייפון / כרום באנדרואיד)\n2. לחצו \"הרשמה\" ומלאו את הפרטים\n3. לחצו \"הוסף למסך הבית\" כדי שהאפליקציה תהיה אצלכם כמו כל אפליקציה\n\n";
+let clients = [], admCur = null, pending = [], coachesList = [], fbAll = [], myProf = null, admFilter = "";
+const coachLabel = id => (coachesList.find(c => c.id === id) || {}).name || "";
+const multiCoach = () => coachesList.length > 1;
 /* sign-up requests waiting for approval */
 function renderPending() {
   $("adm-pend-sec").hidden = !pending.length; $("adm-pend-n").textContent = pending.length;
-  $("adm-pend").innerHTML = pending.map(p => `<div class="pend"><span class="who"><b>${esc(p.full_name || p.email)}</b><span dir="ltr">${esc(p.email || "")}${p.phone ? " · " + esc(p.phone) : ""}</span><span> · נרשם ${new Date(p.joined).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</span></span><span class="acts"><button class="btn small ok" type="button" data-approve="${esc(p.id)}">אשר</button><button class="btn small no" type="button" data-reject="${esc(p.id)}">דחה</button></span></div>`).join("");
+  const opts = sel => coachesList.map(c => `<option value="${esc(c.id)}"${c.id === sel ? " selected" : ""}>${esc(c.name)}</option>`).join("");
+  $("adm-pend").innerHTML = pending.map(p => `<div class="pend"><span class="who"><b>${esc(p.full_name || p.email)}</b><span dir="ltr">${esc(p.email || "")}${p.phone ? " · " + esc(p.phone) : ""}</span><span> · נרשם ${new Date(p.joined).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</span>${multiCoach() ? (S.isAdmin ? `<label class="small pcoach">מאמן/ת: <select data-pcoach="${esc(p.id)}">${opts(p.coach_id)}</select></label>` : "") : ""}</span><span class="acts"><button class="btn small ok" type="button" data-approve="${esc(p.id)}">אשר</button><button class="btn small no" type="button" data-reject="${esc(p.id)}">דחה</button></span></div>`).join("");
   setBadge(pending.length);
 }
 function setBadge(n) { $("adm-badge").hidden = !n; $("adm-badge").textContent = n; }
@@ -382,12 +472,13 @@ $("adm-pend").addEventListener("click", async e => {
   const ok = e.target.closest("[data-approve]"), no = e.target.closest("[data-reject]"); if (!ok && !no) return;
   const id = (ok || no).dataset.approve || (ok || no).dataset.reject;
   if (no && rejArm !== id) { rejArm = id; no.textContent = "בטוח?"; setTimeout(() => { if (rejArm === id) { rejArm = null; no.textContent = "דחה"; } }, 3000); return; }
-  const status = ok ? "approved" : "rejected"; (ok || no).disabled = true;
-  const { error } = await sb.from("profiles").update({ status }).eq("id", id);
+  const row = { status: ok ? "approved" : "rejected" }; (ok || no).disabled = true;
+  const sel = document.querySelector(`[data-pcoach="${id}"]`); if (ok && sel && S.isAdmin) row.coach_id = sel.value;
+  const { error } = await sb.from("profiles").update(row).eq("id", id);
   if (error) { (ok || no).disabled = false; return toast("לא הצלחתי לעדכן: " + errMsg(error)); }
   const p = pending.find(x => x.id === id);
-  toast(ok ? "אושר! עכשיו הוא יכול להיכנס" : "הבקשה נדחתה");
-  if (ok && p && p.phone) { const l = waLink(p.phone, `היי ${(p.first_name || p.full_name || "").split(" ")[0]}, אישרתי אותך ב-FIT&VIBE 💪 אפשר להיכנס: ${appUrl()}`); if (l) toastLink(l); }
+  toast(ok ? "אושר! עכשיו אפשר להיכנס" : "הבקשה נדחתה");
+  if (ok && p && p.phone) { const l = waLink(p.phone, `היי ${firstOf(p)}, אישרתי אותך ב-FIT&VIBE 💪 אפשר להיכנס: ${appUrl()}`); if (l) toastLink(l); }
   loadAdmin();
 });
 function toastLink(href) { const el = $("toast"); el.innerHTML = `אושר ✓ <a href="${esc(href)}" target="_blank" rel="noopener" style="color:#04210f;background:#25D366;padding:3px 8px;border-radius:8px;margin-inline-start:6px;text-decoration:none;font-weight:700">שלח לו בוואטסאפ</a>`; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 6000); }
@@ -411,9 +502,10 @@ $("pend-ov-go").onclick = () => { $("pend-ov").hidden = true; setTab("admin"); }
 $("pend-ov-x").onclick = () => { $("pend-ov").hidden = true; };
 async function renderNotifState() {
   const has = "Notification" in window; const perm = has ? Notification.permission : "unsupported";
-  let topic = ""; try { const { data } = await sb.from("app_config").select("value").eq("key", "ntfy_topic").maybeSingle(); topic = data ? data.value : ""; } catch (_) {}
+  let topic = ""; if (S.isAdmin) { try { const { data } = await sb.from("app_config").select("value").eq("key", "ntfy_topic").maybeSingle(); topic = data ? data.value : ""; } catch (_) {} }
   const ntfy = topic ? `<br>📱 <b>לקבל התראה לטלפון גם כשהאפליקציה סגורה:</b> התקן את האפליקציה החינמית <b>ntfy</b> (App Store / Google Play), לחץ <b>+</b> ורשום את הנושא: <code dir="ltr" style="user-select:all">${esc(topic)}</code>` : "";
-  $("notif-state").innerHTML = (perm === "granted" ? "מופעלות במכשיר הזה כשהאפליקציה פתוחה ✓" : "כשנכנסת בקשה חדשה תראה חלון קופץ ומספר אדום על לשונית ניהול.") + ntfy;
+  $("notif-state").innerHTML = (perm === "granted" ? "מופעלות במכשיר הזה כשהאפליקציה פתוחה ✓" : "כשנכנסת בקשה חדשה תראה חלון קופץ ומספר אדום על לשונית ניהול.") + ntfy
+    + `<br>🔔 כדי לקבל התראה כשלקוח שוקל או צריך משוב: הפעל "תזכורות חכמות" בלשונית יעדים.`;
   $("notif-on").hidden = !has || perm !== "default";
 }
 $("notif-on").onclick = async () => { try { await Notification.requestPermission(); } catch (_) {} renderNotifState(); };
@@ -422,19 +514,95 @@ async function loadAdmin() {
   $("adm-list").innerHTML = `<div class="empty">טוען לקוחות…</div>`;
   try {
     const since = addDays(todayStr(), -30);
-    const [ps, ds, ws] = await Promise.all([
+    const [ps, ds, ws, fb] = await Promise.all([
       fetchAll(() => sb.from("profiles").select("*").order("joined")),
       fetchAll(() => sb.from("days").select("user_id,date,meals,workouts,water").gte("date", since).order("date")),
       fetchAll(() => sb.from("weighins").select("user_id,date,data").order("date")),
+      sb.from("feedback").select("*").gte("created", addDays(todayStr(), -60)).order("created").then(r => r.error ? [] : r.data || [], () => []),
     ]);
+    fbAll = fb;
     const byU = {}; ps.forEach(p => byU[p.id] = { settings: { ...DEFAULTS, ...(p.settings || {}) }, days: {}, weighins: {} });
     ds.forEach(r => { if (byU[r.user_id]) byU[r.user_id].days[r.date] = { date: r.date, meals: r.meals || [], workouts: r.workouts || [], water: r.water || 0 }; });
     ws.forEach(r => { if (byU[r.user_id]) byU[r.user_id].weighins[r.date] = { date: r.date, ...(r.data || {}) }; });
+    myProf = ps.find(p => p.id === S.uid) || null; S.isAdmin = !!(myProf && myProf.is_admin);
+    coachesList = ps.filter(p => p.role === "coach").map(p => ({ id: p.id, name: firstOf(p) || "מאמן", admin: !!p.is_admin }));
     pending = ps.filter(p => p.status === "pending" && p.role !== "coach"); renderPending();
-    clients = ps.filter(p => p.role === "coach" || (p.status || "approved") === "approved").map(p => ({ id: p.id, name: p.full_name || p.username || p.email || "לקוח", username: p.username, email: p.email, phone: p.phone, joined: p.joined, self: p.id === S.uid, profile: p, ctx: byU[p.id] }));
+    clients = ps.filter(p => p.role === "coach" || (p.status || "approved") === "approved").map(p => ({ id: p.id, name: p.full_name || p.username || p.email || "לקוח", first: firstOf(p), username: p.username, email: p.email, phone: p.phone, joined: p.joined, self: p.id === S.uid, isCoach: p.role === "coach", coachId: p.coach_id, profile: p, ctx: byU[p.id] }));
+    // admin: choose whose clients to see
+    $("adm-coach-l").hidden = !(S.isAdmin && multiCoach());
+    if (!$("adm-coach-l").hidden) $("adm-coach").innerHTML = `<option value="">כל המאמנים</option>` + coachesList.map(c => `<option value="${esc(c.id)}"${c.id === admFilter ? " selected" : ""}>${esc(c.name)}${c.id === S.uid ? " (אני)" : ""}</option>`).join("");
+    fillMeForm();
     renderAdmin(); renderNotifState();
+    if (admCur) { const c = clients.find(x => x.id === admCur.id); if (c && !$("adm-detail").hidden) openClient(c.id, true); }
   } catch (e) { $("adm-list").innerHTML = `<div class="empty">לא הצלחתי לטעון לקוחות (${esc(errMsg(e))}).</div>`; }
 }
+$("adm-coach").addEventListener("change", () => { admFilter = $("adm-coach").value; renderAdmin(); });
+function fillMeForm() {
+  const info = (myProf && myProf.coach_info) || {};
+  const f = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v || ""; };
+  f("me-task", info.task); f("me-group", info.group); f("me-session", info.session); f("me-phone", myProf && myProf.phone);
+  $("adm-me").open = !$("adm-me").dataset.touched && !info.task && !info.group;
+}
+$("adm-me").addEventListener("toggle", () => $("adm-me").dataset.touched = "1");
+$("adm-me-form").addEventListener("submit", async e => {
+  e.preventDefault(); if (!myProf) return;
+  const group = $("me-group").value.trim(); if (group && !safeUrl(group)) return toast("הקישור לקבוצה צריך להתחיל ב-https://");
+  const info = { ...(myProf.coach_info || {}), task: $("me-task").value.trim(), group, session: $("me-session").value.trim() };
+  const phone = $("me-phone").value.trim() || null;
+  const { error } = await sb.from("profiles").update({ coach_info: info, phone }).eq("id", S.uid);
+  if (error) return toast("השמירה נכשלה: " + errMsg(error));
+  myProf.coach_info = info; myProf.phone = phone;
+  if (S.coach && S.coach.id === S.uid) { S.coach.info = info; S.coach.phone = phone; }
+  toast("נשמר. הלקוחות שלך יראו את זה בדף הבית"); render();
+});
+function lastContact(c) {
+  const ts = [c.profile.coach_contact, c.joined].concat(fbAll.filter(f => f.client_id === c.id).map(f => f.created)).filter(Boolean).map(t => new Date(t).getTime());
+  return ts.length ? Math.max(...ts) : 0;
+}
+const daysSince = t => Math.floor((Date.now() - t) / 864e5);
+async function recordContact(id) {
+  const now = new Date().toISOString(); const c = clients.find(x => x.id === id); if (c) c.profile.coach_contact = now;
+  try { await sb.from("profiles").update({ coach_contact: now }).eq("id", id); } catch (_) {}
+}
+document.addEventListener("click", e => { const a = e.target.closest("[data-contact]"); if (a) { recordContact(a.dataset.contact); setTimeout(() => { if (!$("adm-detail").hidden && admCur) renderContact(admCur); else renderRelations(); }, 50); } });
+function milestones(c) {
+  const out = [], n = c.first || "היי";
+  const w = series(c.ctx, "weight"); const lost = w.length >= 2 ? w[0].v - w[w.length - 1].v : 0;
+  const kg = [15, 10, 5, 3].find(k => lost >= k);
+  if (kg) out.push({ key: "kg" + kg, txt: `ירד/ה ${kg} ק״ג 🎉`, wa: `${n}, ראיתי שירדת כבר ${kg} ק״ג! 🎉 אני ממש גאה בך. אם יש לך חבר או חברה שהיו רוצים תוצאות כאלה, אשמח שתחבר בינינו 🙏` });
+  const st = streakInfo(c.ctx).cur;
+  if (st >= 30) out.push({ key: "st30", txt: `${st} ימי רישום ברצף 🔥`, wa: `${n}, כבר ${st} ימים ברצף שאתה רושם הכל 🔥 זו בדיוק העקביות שמביאה תוצאות. איך אתה מרגיש?` });
+  const age = c.joined ? daysSince(new Date(c.joined).getTime()) : 0;
+  const d = [90, 30].find(k => age >= k && age < k + 14);
+  if (d) out.push({ key: "d" + d, txt: d === 30 ? "חודש ראשון באפליקציה" : "3 חודשים באפליקציה", wa: `${n}, עברו כבר ${d === 30 ? "חודש" : "3 חודשים"} מאז שהתחלנו! 💪 בוא נקבע שיחה קצרה: מה הלך טוב ומה היעד הבא?` });
+  const ack = (((myProf && myProf.coach_info) || {}).acks || {})[c.id] || [];
+  return out.filter(m => !ack.includes(m.key));
+}
+async function ackMilestone(cid, key) {
+  if (!myProf) return; const info = { ...(myProf.coach_info || {}) }; const acks = { ...(info.acks || {}) };
+  acks[cid] = [...new Set([...(acks[cid] || []), key])]; info.acks = acks; myProf.coach_info = info; renderRelations();
+  const { error } = await sb.from("profiles").update({ coach_info: info }).eq("id", S.uid); if (error) toast("לא נשמר: " + errMsg(error));
+}
+function weighsAwaiting(c) {
+  return Object.keys(c.ctx.weighins).filter(d => d >= addDays(todayStr(), -7)).filter(d => !fbAll.some(f => f.client_id === c.id && f.kind === "weigh" && f.ref === d)).sort();
+}
+function relScope() { const who = admFilter || S.uid; return clients.filter(c => !c.self && !c.isCoach && c.coachId === who); }
+function renderRelations() {
+  const sc = relScope(); const wa = (c, text) => { const l = waLink(c.phone, text); return l ? `<a class="btn small wa" href="${esc(l)}" target="_blank" rel="noopener" data-contact="${esc(c.id)}">וואטסאפ</a>` : ""; };
+  const groups = [];
+  const wi = sc.map(c => ({ c, ds: weighsAwaiting(c) })).filter(x => x.ds.length);
+  if (wi.length) groups.push(`<div class="rel-h">⚖️ שקלו ומחכים למשוב שלך</div>` + wi.map(({ c, ds }) => { const d = ds[ds.length - 1], w = c.ctx.weighins[d]; return `<div class="rel"><button type="button" class="rel-main" data-client="${esc(c.id)}"><b>${esc(c.name)}</b><span class="small muted">${heDate(d)} · ${Number(w.weight).toFixed(1)} ק״ג</span></button><button class="btn small" type="button" data-client="${esc(c.id)}">כתוב משוב</button></div>`; }).join(""));
+  const quiet = sc.map(c => ({ c, d: daysSince(lastContact(c)) })).filter(x => x.d >= 7).sort((a, b) => b.d - a.d);
+  if (quiet.length) groups.push(`<div class="rel-h">📞 לא דיברתם 7 ימים ומעלה</div>` + quiet.map(({ c, d }) => `<div class="rel"><button type="button" class="rel-main" data-client="${esc(c.id)}"><b>${esc(c.name)}</b><span class="small muted">${d} ימים בלי קשר</span></button>${wa(c, `היי ${c.first || ""}, מה שלומך? 😊 רציתי לשמוע איך הולך השבוע`)}</div>`).join(""));
+  const ms = []; sc.forEach(c => milestones(c).forEach(m => ms.push({ c, m })));
+  if (ms.length) groups.push(`<div class="rel-h">🏆 הישגים: זמן לשיחה אישית או לבקש המלצה</div>` + ms.map(({ c, m }) => `<div class="rel"><button type="button" class="rel-main" data-client="${esc(c.id)}"><b>${esc(c.name)}</b><span class="small good">${esc(m.txt)}</span></button>${wa(c, m.wa)}<button class="btn small ghost" type="button" data-ack="${esc(c.id)}|${m.key}">טיפלתי ✓</button></div>`).join(""));
+  $("adm-rel-sec").hidden = !groups.length && !sc.length;
+  $("adm-rel").innerHTML = groups.length ? groups.join("") : `<div class="empty">אין כרגע משהו דחוף. כל הלקוחות שלך שמעו ממך השבוע 👌</div>`;
+}
+$("adm-rel").addEventListener("click", e => {
+  const a = e.target.closest("[data-ack]"); if (a) { const [cid, key] = a.dataset.ack.split("|"); ackMilestone(cid, key); return; }
+  const b = e.target.closest("[data-client]"); if (b) openClient(b.dataset.client);
+});
 function clientStats(c) {
   const w = series(c.ctx, "weight"); const cur = w.length ? w[w.length - 1].v : null, start = w.length ? w[0].v : null;
   const rate = weeklyRate(w); let logged = 0, onTarget = 0;
@@ -442,18 +610,23 @@ function clientStats(c) {
   const last = Object.keys(c.ctx.days).filter(d => (c.ctx.days[d].meals || []).length).sort().pop() || null;
   return { cur, chg: cur != null && start != null ? cur - start : null, rate, logged, onTarget, last };
 }
+function visibleClients() { return clients.filter(c => !admFilter || c.coachId === admFilter || c.id === admFilter); }
 function renderAdmin() {
   const q = ($("adm-q").value || "").trim().toLowerCase();
-  const st = clients.map(c => ({ c, s: clientStats(c) }));
-  const active = st.filter(x => x.s.logged > 0).length; const lost = st.reduce((a, x) => a + (x.s.chg && x.s.chg < 0 ? -x.s.chg : 0), 0);
-  $("adm-kpis").innerHTML = `<div class="kpi"><div class="k">לקוחות</div><div class="v num">${clients.filter(c => !c.self).length}</div></div><div class="kpi"><div class="k">פעילים השבוע</div><div class="v num good">${active}</div></div><div class="kpi"><div class="k">ק״ג שירדו (סה״כ)</div><div class="v num good">${lost.toFixed(1)}</div></div>`;
-  const al = clients.filter(c => !c.self).map(c => ({ c, a: clientAlerts(c) })).filter(x => x.a.length);
+  const vis = visibleClients();
+  const st = vis.map(c => ({ c, s: clientStats(c) }));
+  const real = st.filter(x => !x.c.self && !x.c.isCoach);
+  const active = real.filter(x => x.s.logged > 0).length; const lost = real.reduce((a, x) => a + (x.s.chg && x.s.chg < 0 ? -x.s.chg : 0), 0);
+  $("adm-kpis").innerHTML = `<div class="kpi"><div class="k">לקוחות</div><div class="v num">${real.length}</div></div><div class="kpi"><div class="k">פעילים השבוע</div><div class="v num good">${active}</div></div><div class="kpi"><div class="k">ק״ג שירדו (סה״כ)</div><div class="v num good">${lost.toFixed(1)}</div></div>`;
+  renderRelations();
+  const al = vis.filter(c => !c.self && !c.isCoach).map(c => ({ c, a: clientAlerts(c) })).filter(x => x.a.length);
   $("adm-alerts-sec").hidden = !al.length;
   $("adm-alerts").innerHTML = al.map(x => `<button type="button" class="alert" data-client="${esc(x.c.id)}"><span><b>${esc(x.c.name)}</b><br><span class="small bad">${x.a.map(esc).join(" · ")}</span></span><span class="muted">‹</span></button>`).join("");
   const shown = st.filter(({ c }) => !q || [c.name, c.username, c.email, c.phone].some(v => String(v || "").toLowerCase().includes(q)));
   $("adm-list").innerHTML = shown.length ? shown.sort((a, b) => b.s.logged - a.s.logged).map(({ c, s }) => {
     const status = s.logged === 0 ? ["mid", "לא פעיל"] : s.onTarget / s.logged >= 0.7 ? ["good", "בדרך הנכונה"] : ["bad", "צריך תשומת לב"];
-    return `<button type="button" class="client" data-client="${esc(c.id)}"><span class="nm">${esc(c.name)}${c.self ? ' <span class="tag">אתה</span>' : ""}</span><span class="pill ${status[0]}">${status[1]}</span><span class="stats num"><span>משקל <b>${s.cur != null ? s.cur.toFixed(1) : "—"}</b></span><span>שינוי <b class="${s.chg == null ? "" : s.chg <= 0 ? "good" : "bad"}">${s.chg == null ? "—" : sg(s.chg)}</b></span><span>קצב <b class="${s.rate == null ? "" : s.rate <= 0 ? "good" : "bad"}">${s.rate == null ? "—" : sg(s.rate, 2) + "/שב׳"}</b></span><span>רישום <b>${s.logged}/7</b> ימים</span><span>ביעד <b>${s.onTarget}/${s.logged}</b></span><span>אחרון <b>${s.last ? heDate(s.last) : "—"}</b></span></span></button>`;
+    const tags = (c.self ? ' <span class="tag">אתה</span>' : c.isCoach ? ' <span class="tag">מאמן/ת</span>' : "") + (S.isAdmin && multiCoach() && !c.isCoach && c.coachId ? ` <span class="tag ctag">${esc(coachLabel(c.coachId))}</span>` : "");
+    return `<button type="button" class="client" data-client="${esc(c.id)}"><span class="nm">${esc(c.name)}${tags}</span><span class="pill ${status[0]}">${status[1]}</span><span class="stats num"><span>משקל <b>${s.cur != null ? s.cur.toFixed(1) : "—"}</b></span><span>שינוי <b class="${s.chg == null ? "" : s.chg <= 0 ? "good" : "bad"}">${s.chg == null ? "—" : sg(s.chg)}</b></span><span>קצב <b class="${s.rate == null ? "" : s.rate <= 0 ? "good" : "bad"}">${s.rate == null ? "—" : sg(s.rate, 2) + "/שב׳"}</b></span><span>רישום <b>${s.logged}/7</b> ימים</span><span>ביעד <b>${s.onTarget}/${s.logged}</b></span><span>אחרון <b>${s.last ? heDate(s.last) : "—"}</b></span></span></button>`;
   }).join("") : `<div class="empty">${q ? "לא נמצא לקוח בשם הזה." : "עוד אין לקוחות. שלח להם את הקישור לאפליקציה."}</div>`;
 }
 function waLink(phone, text) {
@@ -461,30 +634,93 @@ function waLink(phone, text) {
   if (n.startsWith("0")) n = "972" + n.slice(1);
   return "https://wa.me/" + n + "?text=" + encodeURIComponent(text || "");
 }
-function updateWa() { const a = $("ad-wa"); const l = admCur && waLink(admCur.phone, $("ad-note").value.trim()); a.hidden = !l || !$("ad-note").value.trim(); if (l) a.href = l; }
-function openClient(id) {
+function updateWa() { const a = $("ad-wa"); const l = admCur && waLink(admCur.phone, $("ad-note").value.trim()); a.hidden = !l || !$("ad-note").value.trim(); if (l) { a.href = l; a.dataset.contact = admCur.id; } }
+function renderContact(c) {
+  const d = daysSince(lastContact(c)); $("ad-contact").textContent = c.self ? "" : d === 0 ? "קשר אחרון: היום" : `קשר אחרון: לפני ${d} ימים`;
+}
+const WI_TPL = ["כל הכבוד! 💪 ממשיכים בדיוק ככה", "ירידה יפה! מה לדעתך עבד הכי טוב השבוע?", "המשקל זז לאט וזה טבעי. השבוע נתמקד בחלבון ובמים, ונראה תזוזה", "שבוע מאתגר, קורה לכולם. בוא נדבר רגע ונכוון את השבוע הבא 🙏"];
+function renderAdWeigh(c) {
+  const ds = Object.keys(c.ctx.weighins).sort(); $("ad-wi-sec").hidden = !ds.length || c.self; if (!ds.length || c.self) return;
+  const d = ds[ds.length - 1], w = c.ctx.weighins[d], prev = ds.length > 1 ? c.ctx.weighins[ds[ds.length - 2]] : null; const df = prev ? w.weight - prev.weight : null;
+  const fs = fbAll.filter(f => f.client_id === c.id && f.kind === "weigh" && f.ref === d);
+  $("ad-wi").innerHTML = `<div><b class="num">${Number(w.weight).toFixed(1)} ק״ג</b> <span class="muted small">${heDate(d)}</span> ${df == null ? "" : `<span class="num small ${df <= 0 ? "good" : "bad"}">${sg(df)}</span>`}</div>`
+    + (fs.length ? fs.map(f => `<div class="fbm" style="margin-top:6px">💬 ${esc(f.body)} <span class="small muted">· ${esc(coachLabel(f.coach_id) || "")}</span></div>`).join("") + `<div class="small good" style="margin-top:6px">המשוב נשלח ✓</div>`
+      : `<div class="chips" style="margin:8px 0">${WI_TPL.map((t, i) => `<button type="button" class="chip" data-witpl="${i}">${esc(t.split(" ").slice(0, 3).join(" "))}…</button>`).join("")}</div>
+         <label class="f">המשוב שלך<textarea id="ad-wi-txt" rows="2" placeholder="כמה מילים אישיות, הלקוח יקבל התראה"></textarea></label>
+         <div class="actions" style="margin-top:8px"><button class="btn small" type="button" id="ad-wi-send" data-date="${d}">שלח משוב</button></div>`);
+}
+$("ad-wi").addEventListener("click", async e => {
+  const t = e.target.closest("[data-witpl]"); if (t) { $("ad-wi-txt").value = WI_TPL[+t.dataset.witpl]; $("ad-wi-txt").focus(); return; }
+  if (e.target.id === "ad-wi-send" && admCur) { const body = $("ad-wi-txt").value.trim(); if (!body) return toast("כתוב כמה מילים"); e.target.disabled = true; const d = e.target.dataset.date; if (await sendFeedback({ client_id: admCur.id, kind: "weigh", ref: d, ref_date: d, body })) { toast("המשוב נשלח. הלקוח יקבל התראה 💬", 3000); renderAdWeigh(admCur); renderContact(admCur); } else e.target.disabled = false; }
+});
+async function sendFeedback(row) {
+  const { data, error } = await sb.from("feedback").insert({ ...row, coach_id: S.uid }).select().maybeSingle();
+  if (error) { toast("לא נשלח: " + errMsg(error)); return false; }
+  fbAll.push(data || { ...row, coach_id: S.uid, created: new Date().toISOString() }); recordContact(row.client_id); return true;
+}
+const REACTS = ["🔥", "👏", "💪", "❤️"];
+function renderAdMeals(c) {
+  const list = []; for (let i = 0; i < 3; i++) { const d = addDays(todayStr(), -i); ((c.ctx.days[d] || {}).meals || []).slice().reverse().forEach(m => list.push({ d, m })); }
+  $("ad-ml-sec").hidden = !list.length || c.self; if (!list.length || c.self) return;
+  $("ad-ml").innerHTML = list.slice(0, 15).map(({ d, m }) => {
+    const fs = fbAll.filter(f => f.client_id === c.id && f.kind === "meal" && f.ref === m.id);
+    const when = (d === todayStr() ? "היום" : heDate(d)) + (m.t ? " " + new Date(m.t).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" }) : "");
+    return `<div class="row mrow">${m.photo ? phImg(m.photo, "thumb", m.name) : ""}<div class="main"><div class="name">${esc(m.name)}</div><div class="meta num">${when} · ${fmt(m.kcal)} קק״ל · ${r0(m.protein)} ג׳ חלבון</div>
+      ${fs.map(f => `<div class="fbm">${esc(f.emoji)} ${esc(f.body)}</div>`).join("")}
+      <div class="reacts">${REACTS.map(r => `<button type="button" class="react${fs.some(f => f.emoji === r) ? " on" : ""}" data-react="${esc(m.id)}|${d}|${r}" aria-label="תגובה ${r}">${r}</button>`).join("")}<button type="button" class="react" data-cmt="${esc(m.id)}" aria-label="הוסף הערה">💬</button></div>
+      <div class="cmt" id="cmt-${esc(m.id)}" hidden><input placeholder="הערה קצרה, למשל: צלחת מושלמת!" data-cmt-in="${esc(m.id)}|${d}"><button class="btn small" type="button" data-cmt-send="${esc(m.id)}|${d}">שלח</button></div></div></div>`;
+  }).join("");
+  hydratePhotos();
+}
+$("ad-ml").addEventListener("click", async e => {
+  if (!admCur) return;
+  const r = e.target.closest("[data-react]"); if (r) { const [id, d, emoji] = r.dataset.react.split("|"); if (r.classList.contains("on")) return; r.disabled = true; if (await sendFeedback({ client_id: admCur.id, kind: "meal", ref: id, ref_date: d, emoji })) { toast(`נשלח ${emoji}. הלקוח יקבל התראה`); renderAdMeals(admCur); renderContact(admCur); } else r.disabled = false; return; }
+  const c = e.target.closest("[data-cmt]"); if (c) { const box = document.getElementById("cmt-" + c.dataset.cmt); box.hidden = !box.hidden; if (!box.hidden) box.querySelector("input").focus(); return; }
+  const s2 = e.target.closest("[data-cmt-send]"); if (s2) { const [id, d] = s2.dataset.cmtSend.split("|"); const inp = document.querySelector(`[data-cmt-in="${s2.dataset.cmtSend}"]`); const body = inp.value.trim(); if (!body) return; s2.disabled = true; if (await sendFeedback({ client_id: admCur.id, kind: "meal", ref: id, ref_date: d, emoji: "💬", body })) { toast("ההערה נשלחה"); renderAdMeals(admCur); renderContact(admCur); } else s2.disabled = false; }
+});
+let makeCoachArm = false;
+function openClient(id, keepScroll) {
   const c = clients.find(x => x.id === id); if (!c) return; admCur = c;
-  $("adm-list-view").hidden = true; $("adm-detail").hidden = false; window.scrollTo(0, 0);
+  $("adm-list-view").hidden = true; $("adm-detail").hidden = false; if (!keepScroll) window.scrollTo(0, 0);
   $("ad-name").textContent = c.name;
-  $("ad-sub").textContent = [c.username ? "@" + c.username : "", c.email, c.phone, c.joined ? "הצטרף " + new Date(c.joined).toLocaleDateString("he-IL") : ""].filter(Boolean).join(" · ");
+  $("ad-sub").textContent = [c.username ? "@" + c.username : "", c.email, c.phone, c.joined ? "הצטרף " + new Date(c.joined).toLocaleDateString("he-IL") : "", multiCoach() && c.coachId ? "מאמן/ת: " + coachLabel(c.coachId) : ""].filter(Boolean).join(" · ");
+  const wl = !c.self && waLink(c.phone, `היי ${c.first || ""}, `); $("ad-wa-direct").hidden = !wl; if (wl) { $("ad-wa-direct").href = wl; $("ad-wa-direct").dataset.contact = c.id; }
+  $("ad-talked").hidden = c.self; renderContact(c);
+  $("ad-admin").hidden = !S.isAdmin || c.self || c.isCoach;
+  if (!$("ad-admin").hidden) { $("ad-coach").innerHTML = coachesList.map(k => `<option value="${esc(k.id)}"${k.id === c.coachId ? " selected" : ""}>${esc(k.name)}${k.id === S.uid ? " (אני)" : ""}</option>`).join(""); makeCoachArm = false; $("ad-make-coach").textContent = "הפוך את החשבון הזה למאמן"; }
   $("ad-metrics").innerHTML = metricCards(c.ctx, "weight");
   drawChart($("ad-chart"), series(c.ctx, "weight"), { proj: (Number(c.ctx.settings.deficit) || 0) * 7 / 7700, goal: Number(c.ctx.settings.goalWeight) || null, id: "ad" });
+  renderAdWeigh(c); renderAdMeals(c);
   let rows = ""; for (let i = 0; i < 14; i++) { const d = addDays(todayStr(), -i); const k = dayCalcC(c.ctx, d); if (!k.meals.length && !k.wks.length) { rows += `<tr><td>${heDate(d)}</td><td class="muted" colspan="5">לא נרשם</td></tr>`; continue; } const diff = k.eaten - k.budget; rows += `<tr><td>${heDate(d)}</td><td>${fmt(k.eaten)}</td><td>${fmt(k.budget)}</td><td class="${diff <= 100 ? "good" : "bad"}">${diff > 0 ? "+" : ""}${fmt(diff)}</td><td>${r0(k.prot)}</td><td class="good">${k.ex ? "+" + fmt(k.ex) : "—"}</td></tr>`; }
   $("ad-days").innerHTML = `<thead><tr><th>יום</th><th>נאכל</th><th>יעד</th><th>הפרש</th><th>חלבון</th><th>אימון</th></tr></thead><tbody>${rows}</tbody>`;
   const ph = Object.keys(c.ctx.weighins).sort().filter(d => c.ctx.weighins[d].photo);
   $("ad-ph-sec").hidden = !ph.length;
   $("ad-ph").innerHTML = ph.map(d => { const w = c.ctx.weighins[d]; return `<figure>${phImg(w.photo, "", "תמונת התקדמות " + heDate(d))}<figcaption class="num">${heDate(d)} · ${Number(w.weight).toFixed(1)} ק״ג</figcaption></figure>`; }).join("");
   hydratePhotos();
-  const s = c.ctx.settings; $("ad-maint").value = s.maintenance ?? ""; $("ad-def").value = s.deficit ?? ""; $("ad-prot").value = s.proteinTarget ?? ""; $("ad-meals").value = s.mealsPerDay || 5; $("ad-goal").value = s.goalWeight ?? ""; $("ad-note").value = c.profile.coach_note || "";
+  const s = c.ctx.settings; $("ad-maint").value = s.maintenance ?? ""; $("ad-def").value = s.deficit ?? ""; $("ad-prot").value = s.proteinTarget ?? ""; $("ad-meals").value = s.mealsPerDay || 5; $("ad-goal").value = s.goalWeight ?? ""; $("ad-note").value = c.profile.coach_note || ""; $("ad-task").value = c.profile.week_task || "";
   $("ad-tpl").innerHTML = TEMPLATES.map((t, i) => `<button type="button" class="chip" data-tpl="${i}">${t[0]}</button>`).join("");
   updateWa();
 }
+$("ad-talked").onclick = async () => { if (!admCur) return; await recordContact(admCur.id); renderContact(admCur); toast("נרשם ✓"); };
+$("ad-coach").addEventListener("change", async () => {
+  if (!admCur) return; const coach_id = $("ad-coach").value;
+  const { error } = await sb.from("profiles").update({ coach_id }).eq("id", admCur.id);
+  if (error) return toast("לא הצלחתי לשייך: " + errMsg(error));
+  admCur.coachId = coach_id; admCur.profile.coach_id = coach_id; toast(`${admCur.first || "הלקוח"} עכשיו אצל ${coachLabel(coach_id)}`); openClient(admCur.id, true);
+});
+$("ad-make-coach").onclick = async () => {
+  if (!admCur) return;
+  if (!makeCoachArm) { makeCoachArm = true; $("ad-make-coach").textContent = `בטוח? ${admCur.first || "החשבון"} י/תוכל לראות ולנהל לקוחות. לחץ שוב`; setTimeout(() => { makeCoachArm = false; $("ad-make-coach").textContent = "הפוך את החשבון הזה למאמן"; }, 5000); return; }
+  const { error } = await sb.from("profiles").update({ role: "coach" }).eq("id", admCur.id);
+  if (error) return toast("לא הצלחתי: " + errMsg(error));
+  toast(`${admCur.first || "החשבון"} עכשיו מאמן/ת ✓ אפשר לשייך אליו/ה לקוחות`, 4000); $("adm-back").click(); loadAdmin();
+};
 $("adm-list").addEventListener("click", e => { const b = e.target.closest("[data-client]"); if (b) openClient(b.dataset.client); });
 $("adm-q").addEventListener("input", () => renderAdmin());
 $("adm-back").onclick = () => { $("adm-detail").hidden = true; $("adm-list-view").hidden = false; renderAdmin(); };
 $("adm-refresh").onclick = loadAdmin;
 $("adm-share").onclick = async () => {
-  const url = appUrl();
+  const url = appUrl() + "?coach=" + S.uid;
   const text = INVITE + url;
   try { if (navigator.share) { await navigator.share({ title: "FIT&VIBE", text }); return; } } catch (e) { return; }
   try { await navigator.clipboard.writeText(text); toast("ההזמנה הועתקה, אפשר להדביק בוואטסאפ"); } catch (e) { prompt("העתק את ההזמנה:", text); }
@@ -493,12 +729,15 @@ $("ad-note").addEventListener("input", updateWa);
 $("ad-goals").addEventListener("submit", async e => {
   e.preventDefault(); if (!admCur) return; const n = id => { const v = $(id).value; return v === "" ? null : Number(v); };
   const settings = { ...admCur.ctx.settings, maintenance: n("ad-maint") || 2000, deficit: n("ad-def") ?? 0, proteinTarget: n("ad-prot"), mealsPerDay: n("ad-meals") || 5, goalWeight: n("ad-goal") };
-  const note = $("ad-note").value.trim();
-  const { error } = await sb.from("profiles").update({ settings, coach_note: note }).eq("id", admCur.id);
+  const note = $("ad-note").value.trim(), week_task = $("ad-task").value.trim();
+  const row = { settings, coach_note: note, week_task };
+  if (note && note !== (admCur.profile.coach_note || "")) row.coach_contact = new Date().toISOString();
+  let { error } = await sb.from("profiles").update(row).eq("id", admCur.id);
+  if (error && /week_task|coach_contact/.test(errMsg(error))) { delete row.week_task; delete row.coach_contact; ({ error } = await sb.from("profiles").update(row).eq("id", admCur.id)); }
   if (error) return toast("השמירה נכשלה: " + errMsg(error));
-  admCur.ctx.settings = settings; admCur.profile.coach_note = note; admCur.profile.settings = settings;
-  if (admCur.self) { S.settings = { ...S.settings, ...settings }; S.coachNote = note; render(); }
-  toast("נשמר ללקוח. הוא יראה את זה בפעם הבאה שייכנס"); updateWa();
+  admCur.ctx.settings = settings; Object.assign(admCur.profile, row);
+  if (admCur.self) { S.settings = { ...S.settings, ...settings }; S.coachNote = note; S.weekTask = week_task; render(); }
+  toast("נשמר ללקוח. הוא יראה את זה בפעם הבאה שייכנס"); updateWa(); renderContact(admCur);
 });
 
 /* ---------- smart coach, water, streaks, badges, reports ---------- */
@@ -581,7 +820,7 @@ function nudgesFor() {
 function renderCoach() {
   const st = streakInfo(me()); const ws = weekStats(me(), todayStr());
   $("streak-row").innerHTML = `<span class="schip">רצף <b class="num">${st.cur}</b> ימים</span><span class="schip">השבוע ביעד <b class="num">${ws.logged ? r0(ws.onT / 7 * 100) : 0}%</b></span>`;
-  $("nudges").innerHTML = nudgesFor().map(n => `<div class="nudge ${n[1]}"><div><b>${esc(n[2])}</b>${esc(n[3])}</div><button type="button" class="x" data-dis="${n[0]}" aria-label="סגור">×</button></div>`).join("");
+  $("nudges").innerHTML = nudgesFor().map(n => `<div class="nudge ${n[1]}"><div><b>${esc(n[2])}</b>${esc(n[3])}${n[0] === "prot" || n[0] === "under" ? `<div style="margin-top:6px">${askBtn("", `היי ${coachName()}, מה כדאי לי לאכול עכשיו כדי ${n[0] === "prot" ? "להשלים חלבון" : "לא להישאר בגירעון גדול מדי"}?`)}</div>` : ""}</div><button type="button" class="x" data-dis="${n[0]}" aria-label="סגור">×</button></div>`).join("");
   renderWater();
   // evening / past-day summary
   const c = dayCalc(S.date); const isToday = S.date === todayStr(); const show = c.meals.length && (!isToday || new Date().getHours() >= 20);
@@ -709,7 +948,18 @@ function authView(v) {
 }
 function showLogin(v) { refreshInstallButtons(); $("splash").hidden = true; $("app").hidden = true; $("tabs").hidden = true; $("login").hidden = false; authView(v || "in"); }
 const busyBtn = (form, on) => { const b = form.querySelector("button[type=submit]"); if (b) b.disabled = on; };
-document.querySelectorAll("[data-auth]").forEach(b => b.onclick = () => authView(b.dataset.auth));
+document.querySelectorAll("[data-auth]").forEach(b => b.onclick = () => { authView(b.dataset.auth); if (b.dataset.auth === "up") loadCoachChoices(); });
+const urlCoach = (new URLSearchParams(location.search).get("coach") || "").replace(/[^0-9a-fA-F-]/g, "");
+let coachChoicesLoaded = false;
+async function loadCoachChoices() {
+  if (coachChoicesLoaded || !sb) return;
+  try {
+    const { data, error } = await sb.rpc("list_coaches"); if (error || !data) return; coachChoicesLoaded = true;
+    if (data.length < 2) return;
+    $("up-coach").innerHTML = `<option value="">בחר/י מאמן</option>` + data.map(c => `<option value="${esc(c.id)}"${c.id === urlCoach ? " selected" : ""}>${esc(c.name)}</option>`).join("");
+    $("up-coach").required = true; $("up-coach-l").hidden = false;
+  } catch (_) {}
+}
 $("go-forgot").onclick = () => { authView("forgot"); const v = $("in-id").value.trim(); if (v.includes("@")) $("fg-email").value = v; };
 $("fg-back").onclick = () => authView("in");
 
@@ -734,7 +984,7 @@ $("f-up").addEventListener("submit", async e => {
     if (pw !== $("up-pw2").value) throw new Error("שתי הסיסמאות לא זהות");
     const first_name = $("up-first").value.trim(), last_name = $("up-last").value.trim(), phone = $("up-phone").value.trim();
     if (phone.replace(/\D/g, "").length < 9) throw new Error("מספר הטלפון לא תקין");
-    const { data, error } = await sb.auth.signUp({ email: $("up-email").value.trim(), password: pw, options: { emailRedirectTo: appUrl(), data: { first_name, last_name, full_name: (first_name + " " + last_name).trim(), phone } } });
+    const { data, error } = await sb.auth.signUp({ email: $("up-email").value.trim(), password: pw, options: { emailRedirectTo: appUrl(), data: { first_name, last_name, full_name: (first_name + " " + last_name).trim(), phone, coach_id: $("up-coach").value || urlCoach || null } } });
     if (error) throw error;
     if (!data.session) { $("up-err").classList.add("good"); $("up-err").textContent = "נשלח אליך מייל לאישור. לחץ על הקישור במייל ואז היכנס."; }
   } catch (err) { $("up-err").textContent = heErr(err); }
@@ -874,7 +1124,7 @@ function showWait() {
   $("wait-name").textContent = S.name.split(" ")[0] || "";
   const rej = S.status === "rejected";
   $("wait-title").textContent = rej ? "הבקשה לא אושרה" : "הבקשה נשלחה ⏳";
-  $("wait-text").innerHTML = rej ? "המאמן לא אישר את ההרשמה. אם זו טעות, פנה אליו ישירות." : `תודה <b>${esc(S.name.split(" ")[0] || "")}</b>! הבקשה שלך להצטרף ל-FIT&amp;VIBE נשלחה למאמן. ברגע שהוא יאשר, תוכל להיכנס ולהתחיל.`;
+  $("wait-text").innerHTML = rej ? "המאמן לא אישר את ההרשמה. אם זו טעות, פנה אליו ישירות." : `תודה <b>${esc(S.name.split(" ")[0] || "")}</b>! הבקשה שלך להצטרף ל-FIT&amp;VIBE נשלחה ל${S.coach && S.coach.name ? esc(S.coach.name) : "מאמן"}. ברגע שהבקשה תאושר, תוכל להיכנס ולהתחיל.`;
   $("wait-check").hidden = rej;
 }
 $("wait-check").onclick = async () => {
@@ -904,7 +1154,7 @@ $("wait-out").onclick = () => $("logout").click();
     setTimeout(() => {
       if (ev === "PASSWORD_RECOVERY" || recovering) { recovering = true; showLogin("newpw"); return; }
       if (session && session.user) startApp(session.user);
-      else if (ev === "SIGNED_OUT" || ev === "INITIAL_SESSION") { if (!started) showLogin("in"); }
+      else if (ev === "SIGNED_OUT" || ev === "INITIAL_SESSION") { if (!started) { showLogin(urlCoach && ev === "INITIAL_SESSION" ? "up" : "in"); if (urlCoach) loadCoachChoices(); } }
     }, 0);
   });
 })();
