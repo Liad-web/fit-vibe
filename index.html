@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Heebo:wght@400;500;700&family=Rubik:wght@500;600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 
@@ -397,11 +397,30 @@
 <div class="overlay" id="cel-ov" hidden><div class="card modal celebrate"><div class="eyebrow">כל הכבוד!</div><div class="big num" id="cel-big"></div><p id="cel-text"></p><button class="btn wide" type="button" id="cel-ok">ממשיכים</button></div></div>
 <div class="overlay" id="inst-ov" hidden><div class="card modal inst"><div class="eyebrow">שמירה במסך הבית</div><img src="icons/icon-192.png" alt="" class="inst-icon"><div id="inst-body"></div><button class="btn ghost wide" type="button" id="inst-close">סגור</button></div></div>
 <div class="overlay" id="pend-ov" hidden><div class="card modal"><div class="eyebrow">🔔 בקשת הרשמה חדשה</div><p id="pend-ov-text"></p><button class="btn wide" type="button" id="pend-ov-go">לאישור</button><button class="btn ghost wide" type="button" id="pend-ov-x">אחר כך</button></div></div>
+<div class="snap-ov" id="snap-ov" hidden>
+  <div class="snap-sheet" role="dialog" aria-modal="true" aria-labelledby="snap-title">
+    <div class="snap-top">
+      <img id="snap-img" alt="תמונת הארוחה">
+      <div class="snap-head"><div class="snap-kind" id="snap-kind"></div><h2 id="snap-title">מה בצלחת? 🍽️</h2><div class="small muted">לחיצה על מה שיש בצלחת. הגרמים לפי הפעם הקודמת.</div></div>
+      <button type="button" class="x snap-x" id="snap-x" aria-label="סגור">×</button>
+    </div>
+    <div id="snap-ai" class="snap-ai" hidden></div>
+    <button type="button" class="snap-last" id="snap-last" hidden></button>
+    <div class="snap-chips" id="snap-chips"></div>
+    <input id="snap-q" class="search" type="search" placeholder="🔎 חפש עוד מזון…" autocomplete="off" aria-label="חפש מזון">
+    <div class="snap-sel" id="snap-sel"></div>
+    <div class="snap-foot">
+      <div class="snap-tot" id="snap-tot"></div>
+      <button class="btn wide wa snap-send" type="button" id="snap-send"></button>
+      <button class="btn wide ghost" type="button" id="snap-save">רק לשמור</button>
+    </div>
+  </div>
+</div>
 <canvas id="confetti" hidden></canvas>
 <div class="toast" id="toast" hidden></div>
 
 <script src="vendor/supabase-2.57.4.js"></script>
-<script src="config.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="config.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

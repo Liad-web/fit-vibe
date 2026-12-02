@@ -404,25 +404,142 @@ $("m-photo").addEventListener("change", async e => {
   const file = e.target.files && e.target.files[0]; if (!file) return;
   const blob = await shrink(file); if (pendingPhoto) URL.revokeObjectURL(pendingPhoto.url); pendingPhoto = { blob, url: URL.createObjectURL(blob) };
   $("m-photo-prev").src = pendingPhoto.url; $("m-photo-prev").hidden = false; $("m-photo-x").hidden = false;
-  renderPlate();
+  renderPlate(); openPicker(false); openSnap(pendingPhoto);
 });
 $("m-photo-x").onclick = clearPhoto;
-$("m-save").onclick = async () => {
-  if (!plate.length && !pendingPhoto) return; const btn = $("m-save"); btn.disabled = true;
-  const t = plateTotals();
+/* save the plate as a meal; the photo uploads in the background so sharing can happen right away */
+function commitMeal(photoBlob, photoUrl) {
+  const date = S.date, t = plateTotals();
   const items = plate.map(p => { const c = itemCalc(p); const f = p.fid ? FOOD[p.fid] : null; return { ...(p.fid ? { f: p.fid } : {}), name: p.name, amt: Number(p.amt) || 0, unit: f && f.unit ? f.unit : "גר׳", kcal: r0(c.kcal), protein: Math.round(c.protein * 10) / 10 }; });
   const name = items.map(i => `${i.name} ${i.amt} ${i.unit}`).join(" + ") || "ארוחה בתמונה";
   const meal = { id: uid(), name: name.slice(0, 200), kcal: r0(t.kcal), protein: Math.round(t.protein * 10) / 10, items, t: Date.now() };
   if (plate.some(p => p.guess)) meal.guess = true;
-  const shareBlob = pendingPhoto ? pendingPhoto.blob : null;
-  if (pendingPhoto) { try { meal.photo = await uploadPhoto(pendingPhoto.blob); urlCache[meal.photo] = { u: pendingPhoto.url, t: Date.now() }; pendingPhoto.keep = true; } catch (e) { toast("התמונה לא נשמרה, הארוחה כן"); } }
-  dayObj(S.date).meals.push(meal); saveDay(S.date);
+  dayObj(date).meals.push(meal); saveDay(date);
   const fs = { counts: { ...(S.fstats.counts || {}) }, last: { ...(S.fstats.last || {}) } };
   plate.forEach(p => { if (p.fid) { fs.counts[p.fid] = (fs.counts[p.fid] || 0) + 1; fs.last[p.fid] = Number(p.amt) || FOOD[p.fid].def; } });
   S.fstats = fs; saveProfile({ fstats: fs });
-  plate = []; clearPhoto(); $("f-search").value = ""; openPicker(false); renderPlate(); btn.disabled = false; toast("הארוחה נשמרה");
-  if (shareBlob) offerShare(shareBlob, meal);
+  if (photoBlob) uploadPhoto(photoBlob).then(path => {
+    urlCache[path] = { u: photoUrl, t: Date.now() };
+    const m = ((S.days[date] || {}).meals || []).find(x => x.id === meal.id); if (m) { m.photo = path; saveDay(date); }
+  }).catch(() => toast("התמונה לא נשמרה, הארוחה כן"));
+  return meal;
+}
+$("m-save").onclick = () => {
+  if (!plate.length && !pendingPhoto) return;
+  const ph = pendingPhoto; if (ph) ph.keep = true;
+  const meal = commitMeal(ph && ph.blob, ph && ph.url);
+  plate = []; clearPhoto(); $("f-search").value = ""; openPicker(false); renderPlate(); toast("הארוחה נשמרה");
+  if (ph) offerShare(ph.blob, meal);
 };
+
+/* ---------- snap: photo -> "what's on the plate?" -> log + send to the coach ---------- */
+const FOOD_EMOJI = { rice: "🍚", brice: "🍚", pasta: "🍝", couscous: "🥣", bulgur: "🥣", quinoa: "🥣", ptitim: "🍝", potato: "🥔", sweetpot: "🍠", corn: "🌽", lentils: "🫘", chickpea: "🫘", oats: "🥣", dietpita: "🫓", pita: "🫓", bread: "🍞", wbread: "🍞", tortilla: "🌯", ricecake: "🍘",
+  chicken: "🍗", thigh: "🍗", turkey: "🦃", schnitzel: "🍗", beef: "🥩", steak: "🥩", kebab: "🍢", salmon: "🐟", tilapia: "🐟", tunaw: "🐟", tunao: "🐟", pastrami: "🥓",
+  egg: "🥚", white: "🥚", cottage: "🧀", white5: "🧀", proyog: "🥛", yog0: "🥛", yellow: "🧀", bulgarian: "🧀", milk: "🥛", tofu: "🧈",
+  vsalad: "🥗", tomato: "🍅", cucumber: "🥒", pepper: "🫑", carrot: "🥕", lettuce: "🥬", broccoli: "🥦", cauli: "🥦", greenbean: "🫛", mushroom: "🍄", eggplant: "🍆", cabbage: "🥬", onion: "🧅",
+  banana: "🍌", apple: "🍎", orange: "🍊", grapes: "🍇", watermelon: "🍉", straw: "🍓", pineapple: "🍍", date: "🌴",
+  olive: "🫒", tahini: "🥣", tahinip: "🥣", avocado: "🥑", hummus: "🥙", pb: "🥜", almond: "🌰", walnut: "🌰", mayo: "🥄", ketchup: "🍅",
+  shake: "🥤", scoop: "🥤", bar: "🍫", granola: "🥣", dchoc: "🍫", popcorn: "🍿" };
+const SNAP_DEFAULTS = ["rice", "chicken", "vsalad", "tahinip", "egg", "dietpita", "cottage", "sweetpot", "salmon", "tunaw", "avocado", "shake", "beef", "pasta", "proyog"];
+const femoji = id => FOOD_EMOJI[id] || "🍽️";
+const shortName = n => n.replace(/\s*\((מנה|מסוננת|בלי[^)]*)\)/g, "").replace(/\s+(מבושל(ת|ים|ות)?|אפוי(ה)?|צלוי(ה)?|קלוי)$/, "");
+let snapPh = null, snapQ = "";
+function mealKind(items) {
+  const h = new Date().getHours() + new Date().getMinutes() / 60; const shake = items.some(p => p.fid === "shake" || p.fid === "scoop");
+  if (shake && h < 12) return "שייק בוקר"; if (shake && h >= 20) return "שייק לילה";
+  return h < 10.5 ? "ארוחת בוקר" : h < 12 ? "ארוחת ביניים" : h < 15.5 ? "ארוחת צהריים" : h < 18 ? "ארוחת ביניים" : h < 21.5 ? "ארוחת ערב" : "ארוחת לילה";
+}
+function lastPlate() {
+  const ds = Object.keys(S.days).sort().reverse().slice(0, 21);
+  for (const d of ds) { const ms = ((S.days[d] || {}).meals || []).slice().reverse(); const m = ms.find(x => (x.items || []).some(i => i.f && FOOD[i.f])); if (m) return m.items.filter(i => i.f && FOOD[i.f]); }
+  return null;
+}
+function openSnap(ph) {
+  snapPh = ph; snapQ = ""; $("snap-q").value = "";
+  $("snap-img").src = ph.url;
+  const coach = S.coach && !isMyOwnCoach();
+  $("snap-send").hidden = !coach; $("snap-send").textContent = coach ? `שמור ושלח ל${coachName()} 💬` : "";
+  $("snap-save").textContent = coach ? "רק לשמור" : "שמור ארוחה ✓"; $("snap-save").classList.toggle("ghost", coach);
+  const last = lastPlate(); $("snap-last").hidden = !last || plate.length;
+  if (last) $("snap-last").innerHTML = `⚡ כמו בפעם הקודמת: <b>${esc(last.map(i => shortName(FOOD[i.f].name)).join(" + ").slice(0, 60))}</b>`;
+  $("snap-ov").hidden = false; document.body.classList.add("noscroll");
+  renderSnap(true); aiGuess(ph.blob);
+}
+function closeSnap() { $("snap-ov").hidden = true; document.body.classList.remove("noscroll"); renderPlate(); renderFoods(); }
+function snapList() {
+  const q = snapQ.trim();
+  if (q) return FOODS.filter(f => f.name.includes(q)).slice(0, 18);
+  const fav = favs().map(f => f.id); const ids = [...new Set([...plate.filter(p => p.fid).map(p => p.fid), ...fav, ...SNAP_DEFAULTS])].slice(0, 15);
+  return ids.map(id => FOOD[id]).filter(Boolean);
+}
+function renderSnap(anim) {
+  const on = new Set(plate.map(p => p.fid));
+  $("snap-chips").innerHTML = snapList().map((f, i) => `<button type="button" class="sch${on.has(f.id) ? " on" : ""}${anim ? " pop" : ""}" data-sf="${f.id}" style="--i:${i}" aria-pressed="${on.has(f.id)}"><span class="em" aria-hidden="true">${femoji(f.id)}</span><span class="nm">${esc(shortName(f.name))}</span></button>`).join("") || `<div class="empty">לא מצאתי. נסה מילה אחרת.</div>`;
+  $("snap-sel").innerHTML = plate.map(p => { const f = p.fid ? FOOD[p.fid] : null; const c = itemCalc(p); const unit = f && f.unit ? f.unit : "גר׳";
+    return `<div class="ssel"><span class="em" aria-hidden="true">${p.fid ? femoji(p.fid) : "🍽️"}</span><span class="nm">${esc(shortName(p.name))}${p.guess ? ' <span class="tag guess">AI</span>' : ""}<small class="num">${fmt(c.kcal)} קק״ל · ${r0(c.protein)} ג׳ חלבון</small></span>
+      <span class="stp"><button type="button" data-st="${p.key}|-1" aria-label="פחות">−</button><b class="num">${p.amt}</b><small>${unit}</small><button type="button" data-st="${p.key}|1" aria-label="יותר">+</button></span></div>`; }).join("");
+  const t = plateTotals(); const after = dayCalc(S.date); const left = after.left - t.kcal;
+  $("snap-tot").innerHTML = plate.length ? `<b class="num">≈ ${fmt(t.kcal)}</b> קק״ל · <b class="num">${r0(t.protein)}</b> ג׳ חלבון <span class="muted">· ${left >= 0 ? `יישארו ${fmt(left)} להיום` : `חריגה של ${fmt(-left)}`}</span>` : `<span class="muted">בחר/י מה יש בצלחת</span>`;
+  $("snap-send").disabled = !plate.length; $("snap-save").disabled = !plate.length;
+  $("snap-kind").textContent = mealKind(plate) + " · " + new Date().toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" });
+}
+const stepOf = f => f.unit ? (f.def >= 1 ? 1 : 0.5) : f.def >= 100 ? 25 : 10;
+$("snap-chips").addEventListener("click", e => {
+  const b = e.target.closest("[data-sf]"); if (!b) return; const id = b.dataset.sf; const ex = plate.find(p => p.fid === id);
+  if (ex) plate = plate.filter(p => p !== ex); else { const f = FOOD[id]; plate.push({ key: uid().slice(0, 12), fid: id, name: f.name, amt: (S.fstats.last || {})[id] || f.def }); if (navigator.vibrate) try { navigator.vibrate(8); } catch (_) {} }
+  if (snapQ) { snapQ = ""; $("snap-q").value = ""; }
+  $("snap-last").hidden = true; renderSnap(false);
+});
+$("snap-sel").addEventListener("click", e => {
+  const b = e.target.closest("[data-st]"); if (!b) return; const [k, d] = b.dataset.st.split("|"); const p = plate.find(x => x.key === k); if (!p) return;
+  const f = p.fid ? FOOD[p.fid] : null; const st = f ? stepOf(f) : 10; const v = Math.round(((Number(p.amt) || 0) + st * Number(d)) * 10) / 10;
+  if (v <= 0) plate = plate.filter(x => x !== p); else p.amt = v; renderSnap(false);
+});
+$("snap-q").addEventListener("input", e => { snapQ = e.target.value; renderSnap(false); });
+$("snap-last").onclick = () => { const last = lastPlate(); if (!last) return; last.forEach(i => { if (!plate.some(p => p.fid === i.f)) plate.push({ key: uid().slice(0, 12), fid: i.f, name: FOOD[i.f].name, amt: i.amt || FOOD[i.f].def }); }); $("snap-last").hidden = true; renderSnap(true); };
+$("snap-x").onclick = closeSnap;
+$("snap-ov").addEventListener("click", e => { if (e.target.id === "snap-ov") closeSnap(); });
+function composeMealText(meal) {
+  const lines = (meal.items || []).map(i => `• ${shortName(i.name)} ${i.amt} ${i.unit}`);
+  const c = dayCalc(S.date); const p = paceInfo(c, S.date);
+  const mark = p.cls === "good" ? "✅" : p.cls === "warn" ? "⚠️" : p.cls === "bad" ? "❗" : "📊";
+  return `🍽️ ${mealKind((meal.items || []).map(i => ({ fid: i.f })))} · ${new Date(meal.t).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" })}\n${lines.join("\n")}\n≈ ${fmt(meal.kcal)} קק״ל · ${r0(meal.protein)} ג׳ חלבון\n${mark} ${p.title.replace(/\s*[👌🎯☀️]+$/u, "")} · ${c.left >= 0 ? `נשארו להיום ${fmt(c.left)} קק״ל` : `מעל היעד ב-${fmt(-c.left)}`}\n📲 FIT&VIBE`;
+}
+function finishSnap(send) {
+  if (!plate.length || !snapPh) return;
+  const ph = snapPh; ph.keep = true;
+  const meal = commitMeal(ph.blob, ph.url); const text = composeMealText(meal);
+  plate = []; snapPh = null; clearPhoto(); closeSnap();
+  if (!send) { toast("הארוחה נשמרה ✓"); return; }
+  try { navigator.clipboard && navigator.clipboard.writeText(text).catch(() => {}); } catch (_) {}
+  const file = new File([ph.blob], "meal.jpg", { type: "image/jpeg" });
+  if (navigator.canShare && navigator.canShare({ files: [file], text })) {
+    navigator.share({ files: [file], text }).then(() => toast(`נשלח ל${coachName()} 💬`, 2500)).catch(err => { if (!err || err.name !== "AbortError") openCoachChat(text); });
+    toast(`בחר/י את הצ׳אט עם ${coachName()} 👇 (הטקסט גם הועתק)`, 4000);
+  } else openCoachChat(text);
+}
+function openCoachChat(text) {
+  const l = S.coach && waLink(S.coach.phone, text);
+  if (!l) return toast(`הארוחה נשמרה. ל${coachName()} עוד אין מספר וואטסאפ באפליקציה`, 3500);
+  window.open(l, "_blank", "noopener"); toast("הטקסט מוכן בצ׳אט. אפשר לצרף גם את התמונה 📎", 4000);
+}
+$("snap-send").onclick = () => finishSnap(true);
+$("snap-save").onclick = () => finishSnap(false);
+/* AI hook: when config.js gets aiEndpoint, the photo is sent there and the answer pre-selects foods.
+   Expected answer: { items: [{ fid: "rice", amt: 150 }, ...] } using the ids from FOOD_ROWS. */
+async function aiGuess(blob) {
+  if (!CFG.aiEndpoint || plate.length) return;
+  const box = $("snap-ai"); box.hidden = false; box.textContent = "🔍 מזהה מה בצלחת…";
+  try {
+    const fd = new FormData(); fd.append("image", blob, "meal.jpg");
+    const { data } = await sb.auth.getSession();
+    const r = await fetch(CFG.aiEndpoint, { method: "POST", body: fd, headers: data.session ? { Authorization: "Bearer " + data.session.access_token } : {} });
+    const j = await r.json(); let n = 0;
+    (j.items || []).forEach(i => { if (FOOD[i.fid] && !plate.some(p => p.fid === i.fid)) { plate.push({ key: uid().slice(0, 12), fid: i.fid, name: FOOD[i.fid].name, amt: Number(i.amt) || FOOD[i.fid].def, guess: true }); n++; } });
+    box.textContent = n ? "✨ זיהיתי. תקן/י אם צריך" : "לא הצלחתי לזהות, בחר/י ידנית"; if (!$("snap-ov").hidden) renderSnap(true);
+  } catch (_) { box.textContent = "לא הצלחתי לזהות, בחר/י ידנית"; }
+  setTimeout(() => { box.hidden = true; }, 3500);
+}
 /* send the meal photo to the coach's WhatsApp, so the coach answers there (free: the phone's share sheet) */
 let shareItem = null;
 function offerShare(blob, meal) {
