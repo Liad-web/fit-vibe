@@ -15,3 +15,9 @@
 
 ## AI בעתיד
 `config.js` כולל `aiEndpoint: null`. כשיהיה, אפשר להוסיף צ׳אט וזיהוי תמונות דרך פונקציית שרת (Supabase Edge Function), בלי לבנות מחדש.
+
+## תזכורות חכמות (Web Push)
+- `supabase/push.sql`: טבלאות מנויים ויומן שליחה, ו־cron שמריץ את הפונקציה כל 15 דקות.
+- `supabase/functions/push-reminders/index.ts`: הפונקציה (נבנית מ־`rules.js` + `main.part.js`). מפתחות VAPID נוצרים לבד בהרצה הראשונה ונשמרים ב־`private_config`.
+- בדשבורד: Edge Functions → Via Editor → `push-reminders` → להדביק את `index.ts` → Deploy, ולכבות Verify JWT.
+- אייפון: עובד רק כשהאפליקציה שמורה במסך הבית (iOS 16.4+).

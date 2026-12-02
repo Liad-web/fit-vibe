@@ -819,10 +819,54 @@ async function startApp(user) {
   $("tab-admin").hidden = !S.isOwner;
   S.tab = tryLS(() => localStorage.getItem(LS + "-tab")) || "today"; if (S.tab === "admin" && !S.isOwner) S.tab = "today";
   render(); renderPlate(); renderFoods(); renderAccount(); setTab(S.tab);
-  installTip();
+  installTip(); renderReminders();
   setTimeout(maybeTip, 900);
   if (S.isOwner) { checkPending(true); setInterval(() => checkPending(false), 60e3); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkPending(false); }); }
 }
+/* smart reminders (web push) */
+const pushOK = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const b64u = s => { const p = "=".repeat((4 - s.length % 4) % 4); const r = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+async function currentSub() { try { const reg = await navigator.serviceWorker.ready; return await reg.pushManager.getSubscription(); } catch (_) { return null; } }
+async function renderReminders() {
+  const st = $("rem-state"), on = $("rem-on"), off = $("rem-off"), tip = $("rem-tip");
+  const needInstall = isIOS && !isStandalone();
+  let active = false;
+  if (!pushOK() || needInstall) {
+    st.textContent = needInstall ? "באייפון התזכורות עובדות רק אחרי ששומרים את האפליקציה במסך הבית ופותחים אותה משם." : "הדפדפן הזה לא תומך בתזכורות. נסה מכרום או מהאפליקציה במסך הבית.";
+    on.textContent = needInstall ? "📲 קודם: הוסף למסך הבית" : "הפעל תזכורות"; on.hidden = !needInstall; off.hidden = true;
+  } else {
+    const sub = await currentSub(); active = !!sub && Notification.permission === "granted";
+    st.textContent = active ? "התזכורות פעילות במכשיר הזה ✓" : Notification.permission === "denied" ? "ההתראות חסומות בהגדרות הטלפון לאתר הזה. אפשר לאשר אותן מחדש בהגדרות." : "התזכורות כבויות.";
+    on.textContent = "הפעל תזכורות"; on.hidden = active || Notification.permission === "denied"; off.hidden = !active;
+  }
+  const dis = tryLS(() => localStorage.getItem(LS + "-noremtip"));
+  tip.hidden = active || dis || S.isOwner || (!pushOK() && !needInstall) || (pushOK() && Notification.permission === "denied");
+  if (!tip.hidden) tip.innerHTML = `<b style="color:#5AA9FF">🔔 רוצה תזכורות חכמות?</b> עד 3 ביום, רק כשצריך: שייק בוקר, שייק לילה, מים וקצב. <div class="actions" style="margin-top:8px"><button class="btn small" type="button" id="rem-tip-on">${needInstall ? "📲 קודם: הוסף למסך הבית" : "הפעל"}</button><button class="linkbtn" type="button" id="rem-tip-x">לא עכשיו</button></div>`;
+}
+async function enableReminders() {
+  if (isIOS && !isStandalone()) return openInstall();
+  if (!pushOK()) return toast("הדפדפן הזה לא תומך בתזכורות");
+  const perm = await Notification.requestPermission(); if (perm !== "granted") { renderReminders(); return toast("לא אושרו התראות"); }
+  const { data: key, error } = await sb.rpc("vapid_public_key"); if (error || !key) return toast("התזכורות עוד לא הופעלו בשרת. נסה שוב בעוד כמה דקות");
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
+    const j = sub.toJSON();
+    const { error: e2 } = await sb.from("push_subs").upsert({ endpoint: j.endpoint, user_id: S.uid, p256dh: j.keys.p256dh, auth: j.keys.auth }, { onConflict: "endpoint" });
+    if (e2) throw e2;
+    if (S.settings.notify === false) { S.settings.notify = true; saveSettings(); }
+    toast("התזכורות הופעלו 🔔");
+  } catch (e) { toast("לא הצלחתי להפעיל: " + errMsg(e)); }
+  renderReminders();
+}
+async function disableReminders() {
+  const sub = await currentSub();
+  if (sub) { await sb.from("push_subs").delete().eq("endpoint", sub.endpoint); try { await sub.unsubscribe(); } catch (_) {} }
+  toast("התזכורות כובו במכשיר הזה"); renderReminders();
+}
+$("rem-on").onclick = enableReminders; $("rem-off").onclick = disableReminders;
+$("rem-tip").addEventListener("click", e => { if (e.target.id === "rem-tip-on") enableReminders(); if (e.target.id === "rem-tip-x") { tryLS(() => localStorage.setItem(LS + "-noremtip", "1")); $("rem-tip").hidden = true; } });
+
 /* waiting for the coach's approval */
 function showWait() {
   showLogin("wait");
