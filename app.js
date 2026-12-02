@@ -856,6 +856,7 @@ async function enableReminders() {
     if (e2) throw e2;
     if (S.settings.notify === false) { S.settings.notify = true; saveSettings(); }
     toast("התזכורות הופעלו 🔔");
+    try { reg.showNotification("FIT&VIBE 🔔", { body: "מעולה! ככה ייראו התזכורות. נשלח רק כשצריך, עד 3 ביום.", icon: "icons/icon-192.png", tag: "welcome", lang: "he", dir: "rtl" }); } catch (_) {}
   } catch (e) { toast("לא הצלחתי להפעיל: " + errMsg(e)); }
   renderReminders();
 }
