@@ -117,17 +117,9 @@
       </details>
     </div>
 
-    <section>
-      <div class="sec-head"><h2>מים</h2><span class="small muted num" id="water-txt"></span></div>
-      <div class="card water">
-        <button class="wbtn" type="button" id="w-minus" aria-label="הורד כוס">−</button>
-        <div class="glasses" id="glasses"></div>
-        <button class="wbtn" type="button" id="w-plus" aria-label="הוסף כוס" style="border-color:#5AA9FF;color:#5AA9FF">+</button>
-      </div>
-    </section>
-
-    <section>
-      <div class="sec-head"><h2>ארוחות</h2><span class="small muted num" id="meal-tot"></span></div>
+    <section class="meals-card" id="meals-sec">
+      <div class="sec-head"><h2>🍽️ הארוחות שלי</h2><span class="small num" id="meal-tot"></span></div>
+      <div class="pace" id="pace"></div>
       <div class="searchbox">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
         <input id="f-search" class="search" type="search" placeholder="חפש מזון והוסף לארוחה" aria-label="חפש מזון" autocomplete="off">
@@ -165,6 +157,15 @@
           <div class="actions"><button class="btn small" type="submit">הוסף</button></div>
         </form>
       </details>
+    </section>
+
+    <section>
+      <div class="sec-head"><h2>מים</h2><span class="small muted num" id="water-txt"></span></div>
+      <div class="card water">
+        <button class="wbtn" type="button" id="w-minus" aria-label="הורד כוס">−</button>
+        <div class="glasses" id="glasses"></div>
+        <button class="wbtn" type="button" id="w-plus" aria-label="הוסף כוס" style="border-color:#5AA9FF;color:#5AA9FF">+</button>
+      </div>
     </section>
 
     <section id="gal-sec" hidden>
@@ -274,6 +275,7 @@
         <label class="f">מטבוליזם (קק״ל ביום)<input id="st-maint" type="number" inputmode="numeric"></label>
         <label class="f">גירעון יומי<input id="st-def" type="number" inputmode="numeric" step="50"></label>
         <label class="f">יעד חלבון (גרם)<input id="st-prot" type="number" inputmode="numeric"></label>
+        <label class="f">ארוחות ביום<input id="st-meals" type="number" inputmode="numeric" min="1" max="10"></label>
         <label class="f">משקל יעד (ק״ג)<input id="st-goal" type="number" step="0.1" inputmode="decimal"></label>
       </div>
       <div class="small muted" id="st-hint"></div>
@@ -318,6 +320,7 @@
             <label class="f">מטבוליזם<input id="ad-maint" type="number" inputmode="numeric"></label>
             <label class="f">גירעון יומי<input id="ad-def" type="number" inputmode="numeric" step="50"></label>
             <label class="f">יעד חלבון<input id="ad-prot" type="number" inputmode="numeric"></label>
+            <label class="f">ארוחות ביום<input id="ad-meals" type="number" inputmode="numeric" min="1" max="10"></label>
             <label class="f">משקל יעד<input id="ad-goal" type="number" step="0.1" inputmode="decimal"></label>
           </div>
           <div class="chips" id="ad-tpl" style="margin:0"></div>

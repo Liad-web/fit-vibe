@@ -14,7 +14,7 @@ const sg = (n, dig = 1) => (n > 0 ? "+" : "") + n.toFixed(dig);
 function tryLS(fn) { try { return fn(); } catch (e) { return null; } }
 
 // Generic starting point for a new client (the coach adjusts per client). Marked as an estimate until they fill in their data.
-const DEFAULTS = { sex: "m", weight: null, height: null, age: null, maintenance: 2000, deficit: 500, proteinTarget: 120, goalWeight: null };
+const DEFAULTS = { sex: "m", weight: null, height: null, age: null, maintenance: 2000, deficit: 500, proteinTarget: 120, goalWeight: null, mealsPerDay: 5 };
 const CFG = window.FV_CONFIG || {};
 const S = { uid: null, name: "", username: "", email: "", phone: "", isOwner: false, settings: { ...DEFAULTS }, fstats: { counts: {}, last: {} }, coachNote: "", saved: [], days: {}, weighins: {}, date: todayStr(), tab: "today", wkKind: "strength" };
 
@@ -168,7 +168,7 @@ function renderToday() {
   $("prot-bar").style.width = (pt ? Math.min(100, c.prot / pt * 100) : 0) + "%";
   $("ring-prot").style.strokeDashoffset = String(257.6 * (1 - (pt ? Math.min(1, c.prot / pt) : 0)));
   allPresets = savedMeals(); $("presets").innerHTML = allPresets.length ? allPresets.map((p, i) => `<button class="chip" data-preset="${i}">★ ${esc(p.name.split(":")[0].slice(0, 28))}</button>`).join("") : `<span class="small muted">טיפ: לחץ ★ ליד ארוחה כדי לשמור אותה, ואז תוסיף אותה בלחיצה אחת.</span>`;
-  $("meal-tot").textContent = c.meals.length ? `${fmt(c.eaten)} קק״ל · ${r0(c.prot)} גר׳ חלבון` : "";
+  $("meal-tot").textContent = c.meals.length ? `${c.meals.length} ארוחות · ${fmt(c.eaten)} קק״ל` : ""; renderPace(c);
   $("meal-list").innerHTML = c.meals.length ? c.meals.map(m => `<div class="row">${thumb(m)}<div class="main"><div class="name">${esc(m.name)}${m.guess ? ' <span class="tag guess">הערכה</span>' : ""}</div><div class="meta num">${r0(m.protein)} גר׳ חלבון</div></div><div class="val num">${fmt(m.kcal)}</div><button class="x" data-fav="${esc(m.id)}" aria-label="שמור כארוחה קבועה" style="color:${savedMeals().some(x => x.name === m.name) ? "var(--accent2)" : ""}">★</button><button class="x" data-del-meal="${esc(m.id)}" aria-label="מחק">×</button></div>`).join("") : `<div class="empty">עוד לא נרשמו ארוחות. חפש מזון למעלה או בחר ארוחה קבועה.</div>`;
   renderGallery(c.meals);
   const kg = weightOn(S.date);
@@ -183,6 +183,33 @@ function curWk() {
   return { kind: "incline", minutes: Number($("w-imin").value) || 0, incline: Number($("w-inc").value) || 0, speed: Number($("w-spd").value) || 0 };
 }
 function updateEst() { const w = curWk(); let extra = ""; if (w.kind === "run") { const pm = paceMin(w.pace); if (pm && w.km) extra = ` · כ-${r0(pm * w.km)} דק׳`; } $("w-est").innerHTML = `שריפה משוערת: <b class="num">+${fmt(burn(w, weightOn(S.date)))}</b> קק״ל${extra}`; }
+
+/* meal-first pace feedback: clients think in meals, the app does the calorie math */
+function paceInfo(c, date) {
+  const plan = Math.max(1, Math.min(10, Number(S.settings.mealsPerDay) || 5)); const n = c.meals.length;
+  const isToday = date === todayStr(); const now = new Date(); const h = now.getHours() + now.getMinutes() / 60;
+  const frac = isToday ? Math.min(1, Math.max(0, (h - 7) / 14)) : 1;   // the day's eating window: 7:00 to 21:00
+  const expected = c.budget * frac; const left = c.left;
+  const remMeals = Math.max(1, plan - n); const perMeal = Math.max(0, left / remMeals);
+  const per = `<b class="num">${remMeals}</b> ${remMeals === 1 ? "ארוחה" : "ארוחות"} של כ-<b class="num">${fmt(perMeal)}</b> קלוריות`;
+  let cls, title, msg;
+  if (left < -100) { cls = "bad"; title = "עברת היום את היעד"; msg = `ב-${fmt(-left)} קלוריות. זה קורה, ויום אחד לא מוחק את ההתקדמות. ${isToday ? "להמשך היום: ירקות, מים, ואם בא לך הליכה קלה." : "חוזרים לשגרה."}`; }
+  else if (!n) { cls = "info"; title = isToday && h < 11 ? "בוקר טוב! ☀️" : "עוד לא נרשמה ארוחה"; msg = `התוכנית להיום: <b class="num">${plan}</b> ארוחות של כ-<b class="num">${fmt(c.budget / plan)}</b> קלוריות כל אחת.`; }
+  else if (left <= 50) { cls = "good"; title = "סגרת את היעד להיום 🎯"; msg = "כל הכבוד! אם עדיין רעב: ירקות, מים או חלבון רזה."; }
+  else if (isToday && c.eaten > expected + Math.max(250, c.budget * 0.15)) { cls = "warn"; title = "קצת מהר מהקצב"; msg = `נשארו לך ${per}. כדאי ארוחות קלות עם חלבון וירקות.`; }
+  else if (isToday && h >= 16 && c.eaten < expected - c.budget * 0.3) { cls = "info"; title = "אכלת מעט עד עכשיו"; msg = `נשארו לך ${per}. לא לדלג, ארוחה מסודרת עכשיו תמנע התקף רעב בערב.`; }
+  else { cls = "good"; title = isToday ? "אתה בקצב 👌" : "יום בקצב טוב 👌"; msg = isToday ? `נשארו לך ${per}.` : `נשארו ${fmt(left)} קלוריות בסוף היום.`; }
+  return { cls, title, msg, plan, n, frac, isToday };
+}
+function renderPace(c) {
+  const p = paceInfo(c, S.date);
+  const dots = Array.from({ length: Math.max(p.plan, p.n) }, (_, i) => `<i class="${i < p.n ? "on" : ""}"></i>`).join("");
+  const fill = c.budget > 0 ? Math.min(100, c.eaten / c.budget * 100) : 0;
+  $("pace").className = "pace " + p.cls;
+  $("pace").innerHTML = `<div class="pace-top"><b>${p.title}</b><span class="mdots" aria-label="${p.n} מתוך ${p.plan} ארוחות">${dots}</span></div><div class="pace-msg">${p.msg}</div>
+    <div class="pbar" aria-hidden="true"><i style="width:${fill}%"></i>${p.isToday && p.frac > 0 && p.frac < 1 ? `<em style="inset-inline-start:${p.frac * 100}%" title="איפה כדאי להיות עכשיו"></em>` : ""}</div>
+    <div class="small pace-leg">${p.isToday && p.frac > 0 && p.frac < 1 ? "הקו הלבן = איפה כדאי להיות בשעה הזו" : ""}</div>`;
+}
 
 /* ---------- render: body / goals / chat ---------- */
 let selMetric = "weight";
@@ -206,7 +233,7 @@ function renderBody() {
 }
 function renderGoals() {
   const s = S.settings; const f = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = v ?? ""; };
-  f("st-sex", s.sex || "m"); f("st-weight", s.weight); f("st-height", s.height); f("st-age", s.age); f("st-goal", s.goalWeight); f("st-maint", s.maintenance); f("st-def", s.deficit); f("st-prot", s.proteinTarget);
+  f("st-sex", s.sex || "m"); f("st-weight", s.weight); f("st-height", s.height); f("st-age", s.age); f("st-goal", s.goalWeight); f("st-meals", s.mealsPerDay || 5); f("st-maint", s.maintenance); f("st-def", s.deficit); f("st-prot", s.proteinTarget);
   const def = Number(s.deficit) || 0;
   $("st-hint").textContent = `גירעון של ${fmt(def)} ביום ≈ ${(def * 7 / 7700).toFixed(2)} ק״ג בשבוע. יעד קלורי ביום בלי אימון: ${fmt((Number(s.maintenance) || 0) - def)} קק״ל.`;
 }
@@ -255,7 +282,7 @@ $("wi-form").addEventListener("submit", async e => {
   if (prevW.length) checkKgMilestone(prevMin, kg);
 });
 $("wi-list").addEventListener("click", e => { const b = e.target.closest("[data-del-wi]"); if (b) saveWeigh(b.dataset.delWi, null); });
-$("set-form").addEventListener("submit", e => { e.preventDefault(); const n = id => { const v = $(id).value; return v === "" ? null : Number(v); }; Object.assign(S.settings, { sex: $("st-sex").value, weight: n("st-weight"), height: n("st-height"), age: n("st-age"), goalWeight: n("st-goal"), maintenance: n("st-maint") || 2150, deficit: n("st-def") ?? 0, proteinTarget: n("st-prot") }); saveSettings(); toast("נשמר"); });
+$("set-form").addEventListener("submit", e => { e.preventDefault(); const n = id => { const v = $(id).value; return v === "" ? null : Number(v); }; Object.assign(S.settings, { sex: $("st-sex").value, weight: n("st-weight"), height: n("st-height"), age: n("st-age"), goalWeight: n("st-goal"), maintenance: n("st-maint") || 2150, deficit: n("st-def") ?? 0, proteinTarget: n("st-prot"), mealsPerDay: n("st-meals") || 5 }); saveSettings(); toast("נשמר"); });
 $("st-calc").onclick = () => { const w = Number($("st-weight").value), h = Number($("st-height").value), a = Number($("st-age").value); if (!w || !h || !a) return toast("צריך משקל, גובה וגיל"); const bmr = 10 * w + 6.25 * h - 5 * a + ($("st-sex").value === "f" ? -161 : 5); $("st-maint").value = Math.round(bmr * 1.25 / 10) * 10; toast("חושב לפי Mifflin. לחץ שמור"); };
 
 /* ---------- food picker, plate, photos ---------- */
@@ -400,7 +427,7 @@ function openClient(id) {
   $("ad-ph-sec").hidden = !ph.length;
   $("ad-ph").innerHTML = ph.map(d => { const w = c.ctx.weighins[d]; return `<figure>${phImg(w.photo, "", "תמונת התקדמות " + heDate(d))}<figcaption class="num">${heDate(d)} · ${Number(w.weight).toFixed(1)} ק״ג</figcaption></figure>`; }).join("");
   hydratePhotos();
-  const s = c.ctx.settings; $("ad-maint").value = s.maintenance ?? ""; $("ad-def").value = s.deficit ?? ""; $("ad-prot").value = s.proteinTarget ?? ""; $("ad-goal").value = s.goalWeight ?? ""; $("ad-note").value = c.profile.coach_note || "";
+  const s = c.ctx.settings; $("ad-maint").value = s.maintenance ?? ""; $("ad-def").value = s.deficit ?? ""; $("ad-prot").value = s.proteinTarget ?? ""; $("ad-meals").value = s.mealsPerDay || 5; $("ad-goal").value = s.goalWeight ?? ""; $("ad-note").value = c.profile.coach_note || "";
   $("ad-tpl").innerHTML = TEMPLATES.map((t, i) => `<button type="button" class="chip" data-tpl="${i}">${t[0]}</button>`).join("");
   updateWa();
 }
@@ -417,7 +444,7 @@ $("adm-share").onclick = async () => {
 $("ad-note").addEventListener("input", updateWa);
 $("ad-goals").addEventListener("submit", async e => {
   e.preventDefault(); if (!admCur) return; const n = id => { const v = $(id).value; return v === "" ? null : Number(v); };
-  const settings = { ...admCur.ctx.settings, maintenance: n("ad-maint") || 2000, deficit: n("ad-def") ?? 0, proteinTarget: n("ad-prot"), goalWeight: n("ad-goal") };
+  const settings = { ...admCur.ctx.settings, maintenance: n("ad-maint") || 2000, deficit: n("ad-def") ?? 0, proteinTarget: n("ad-prot"), mealsPerDay: n("ad-meals") || 5, goalWeight: n("ad-goal") };
   const note = $("ad-note").value.trim();
   const { error } = await sb.from("profiles").update({ settings, coach_note: note }).eq("id", admCur.id);
   if (error) return toast("השמירה נכשלה: " + errMsg(error));
@@ -492,8 +519,8 @@ function nudgesFor() {
   const c = dayCalc(S.date), h = new Date().getHours(), pt = Number(S.settings.proteinTarget) || 0;
   const water = Number((S.days[S.date] || {}).water) || 0, wg = waterGoal(S.date);
   const lastT = c.meals.reduce((a, m) => Math.max(a, m.t || 0), 0);
-  if (c.left < -50) out.push(["over", "warn", "עברת את היעד היום", `עברת את היעד ב-${fmt(-c.left)} קלוריות. זה קורה לכולם, ויום אחד לא מוחק את ההתקדמות. מחר חוזרים לשגרה, ואם בא לך, הליכה קלה של 20 דקות תאזן חלק.`]);
-  else if (h < 14 && c.budget > 0 && c.eaten > 0.7 * c.budget) out.push(["fast", "warn", "שים לב לקצב", `אכלת כבר ${r0(c.eaten / c.budget * 100)}% מהיעד לפני הצהריים. להמשך היום כדאי לבחור מזונות נפחיים עם חלבון: סלט גדול, חזה עוף או קוטג׳.`]);
+  if (false) out.push(["over", "warn", "עברת את היעד היום", `עברת את היעד ב-${fmt(-c.left)} קלוריות. זה קורה לכולם, ויום אחד לא מוחק את ההתקדמות. מחר חוזרים לשגרה, ואם בא לך, הליכה קלה של 20 דקות תאזן חלק.`]);
+  else if (false) out.push(["fast", "warn", "שים לב לקצב", `אכלת כבר ${r0(c.eaten / c.budget * 100)}% מהיעד לפני הצהריים. להמשך היום כדאי לבחור מזונות נפחיים עם חלבון: סלט גדול, חזה עוף או קוטג׳.`]);
   if (!c.meals.length && h >= 11) out.push(["none", "info", "עוד לא רשמת היום", "רישום מוקדם עוזר לשמור על הקצב. לחץ על אחת הארוחות הקבועות שלך כדי להתחיל."]);
   else if (lastT && Date.now() - lastT > 5 * 36e5 && h >= 9 && h <= 21 && c.left > 200) out.push(["gap", "info", "הגיע הזמן לאכול", `עברו ${Math.floor((Date.now() - lastT) / 36e5)} שעות מהארוחה האחרונה. ארוחה קטנה עכשיו תשמור על אנרגיה ותמנע התקף רעב בערב.`]);
   if (pt && h >= 14 && pt - c.prot > 25) out.push(["prot", "info", `חסרים ${r0(pt - c.prot)} גר׳ חלבון`, "רעיונות קלים: קוטג׳ 5% (250 גר׳ = 27 גר׳ חלבון), טונה במים (קופסה = 29 גר׳), יוגורט חלבון (20 גר׳) או 2 ביצים (13 גר׳)."]);
