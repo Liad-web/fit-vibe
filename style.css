@@ -289,3 +289,19 @@ body{min-height:100dvh;padding-top:env(safe-area-inset-top,0px)}
 .water-card .water{background:rgb(8 9 12 / .45);border:1px solid rgb(56 189 248 / .25);border-radius:16px;padding:12px}
 .water-card .glass.on path{stroke:#38BDF8} .water-card .glass.on rect{fill:#38BDF8}
 .water-card .wbtn{border-color:rgb(56 189 248 / .5);color:#7DD3FC}
+
+/* sign-up approval */
+.pwrules{list-style:none;margin:-4px 0 0;padding:0;display:flex;gap:6px 12px;flex-wrap:wrap;font-size:.78rem;color:var(--muted)}
+.pwrules li::before{content:"○ "}
+.pwrules li.ok{color:var(--good)} .pwrules li.ok::before{content:"✓ "}
+nav.tabs button{position:relative}
+.tbadge{position:absolute;top:4px;inset-inline-end:calc(50% - 22px);min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--bad);color:#fff;font-size:.7rem;font-weight:800;display:grid;place-items:center}
+.pend{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;padding:12px;border-top:1px solid var(--line)}
+.pend:first-child{border-top:0}
+.pend .who{display:block;text-align:start}
+.pend .who b{display:block}
+.pend .who span{font-size:.8rem;color:var(--muted)}
+.pend .acts{display:flex;gap:6px}
+.btn.ok{background:var(--good);color:#04210f;box-shadow:none}
+.btn.no{background:transparent;border:1px solid rgb(255 77 87 / .6);color:var(--bad);box-shadow:none}
+#adm-pend-sec .list{border-color:rgb(255 77 87 / .5)}

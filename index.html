@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Heebo:wght@400;500;700&family=Rubik:wght@500;600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 
@@ -33,7 +33,7 @@
       </div>
 
       <form class="form" id="f-in">
-        <label class="f">שם משתמש או מייל<input id="in-id" autocomplete="username" required autocapitalize="off" spellcheck="false" dir="ltr"></label>
+        <label class="f">מייל<input id="in-id" autocomplete="username" required autocapitalize="off" spellcheck="false" dir="ltr"></label>
         <label class="f">סיסמה<input id="in-pw" type="password" autocomplete="current-password" required dir="ltr"></label>
         <p class="err" id="in-err" role="alert"></p>
         <button class="btn wide" type="submit">כניסה</button>
@@ -41,13 +41,18 @@
       </form>
 
       <form class="form" id="f-up" hidden>
-        <label class="f">שם מלא<input id="up-name" autocomplete="name" required></label>
-        <label class="f">שם משתמש (באנגלית, לכניסה)<input id="up-user" autocomplete="username" required pattern="[A-Za-z0-9_.\-]{3,20}" title="3 עד 20 תווים: אותיות באנגלית, מספרים, נקודה, מקף" autocapitalize="off" spellcheck="false" dir="ltr"></label>
+        <div class="grid2">
+          <label class="f">שם פרטי<input id="up-first" autocomplete="given-name" required></label>
+          <label class="f">שם משפחה<input id="up-last" autocomplete="family-name" required></label>
+        </div>
         <label class="f">מייל<input id="up-email" type="email" autocomplete="email" required dir="ltr"></label>
-        <label class="f">טלפון (לא חובה, בשביל הודעות מהמאמן)<input id="up-phone" type="tel" autocomplete="tel" inputmode="tel" dir="ltr" placeholder="050-0000000"></label>
-        <label class="f">סיסמה (לפחות 6 תווים)<input id="up-pw" type="password" autocomplete="new-password" minlength="6" required dir="ltr"></label>
+        <label class="f">טלפון<input id="up-phone" type="tel" autocomplete="tel" inputmode="tel" required dir="ltr" placeholder="050-0000000" pattern="[0-9+\-\s]{9,15}" title="מספר טלפון, למשל 050-1234567"></label>
+        <label class="f">סיסמה<input id="up-pw" type="password" autocomplete="new-password" minlength="8" required dir="ltr"></label>
+        <ul class="pwrules" id="pw-rules"><li data-r="len">לפחות 8 תווים</li><li data-r="let">אות באנגלית</li><li data-r="num">מספר</li></ul>
+        <label class="f">אימות סיסמה<input id="up-pw2" type="password" autocomplete="new-password" required dir="ltr"></label>
         <p class="err" id="up-err" role="alert"></p>
-        <button class="btn wide" type="submit">יצירת חשבון</button>
+        <button class="btn wide" type="submit">שליחת בקשת הרשמה</button>
+        <p class="small muted" style="margin:0;text-align:center">אחרי ההרשמה המאמן יאשר את החשבון, ואז אפשר להתחיל.</p>
       </form>
 
       <form class="form" id="f-forgot" hidden>
@@ -57,6 +62,13 @@
         <button class="btn wide" type="submit">שלחו לי קישור</button>
         <button class="linkbtn" type="button" id="fg-back">חזרה לכניסה</button>
       </form>
+
+      <div class="form" id="f-wait" hidden>
+        <h2 id="wait-title">הבקשה נשלחה ⏳</h2>
+        <p id="wait-text" style="margin:0;text-align:center">תודה <b id="wait-name"></b>! הבקשה שלך להצטרף ל-FIT&amp;VIBE נשלחה למאמן. ברגע שהוא יאשר, תוכל להיכנס ולהתחיל.</p>
+        <button class="btn wide" type="button" id="wait-check">בדוק אם אושרתי</button>
+        <button class="linkbtn" type="button" id="wait-out">יציאה</button>
+      </div>
 
       <form class="form" id="f-newpw" hidden>
         <h2>סיסמה חדשה</h2>
@@ -294,6 +306,10 @@
   <main id="v-admin" hidden>
     <div id="adm-list-view">
       <div class="kpis" id="adm-kpis" style="margin-top:6px"></div>
+      <section id="adm-pend-sec" hidden>
+        <div class="sec-head"><h2>🔔 בקשות הרשמה חדשות</h2><span class="pill bad" id="adm-pend-n"></span></div>
+        <div class="list pend-list" id="adm-pend"></div>
+      </section>
       <section id="adm-alerts-sec" hidden>
         <div class="sec-head"><h2>דורשים תשומת לב</h2></div>
         <div class="list" id="adm-alerts"></div>
@@ -303,7 +319,8 @@
         <input class="search search-clients" id="adm-q" type="search" placeholder="חיפוש לקוח" aria-label="חיפוש לקוח">
         <div class="list" id="adm-list"></div>
       </section>
-      <div class="note" style="margin-top:14px"><b>איך מוסיפים לקוח:</b> שולחים לו את הקישור לאפליקציה. הוא לוחץ "הרשמה", ומרגע זה הוא מופיע כאן. כל לקוח רואה רק את הנתונים של עצמו. <button class="btn small ghost" type="button" id="adm-share" style="margin-top:8px">שלח הזמנה ללקוחות</button></div>
+      <div class="note" style="margin-top:14px" id="notif-note"><b>התראות על בקשות חדשות:</b> <span id="notif-state"></span> <button class="btn small ghost" type="button" id="notif-on" hidden>הפעל התראות במכשיר הזה</button></div>
+      <div class="note" style="margin-top:10px"><b>איך מוסיפים לקוח:</b> שולחים לו את הקישור לאפליקציה. הוא לוחץ "הרשמה", ומרגע זה הוא מופיע כאן. כל לקוח רואה רק את הנתונים של עצמו. <button class="btn small ghost" type="button" id="adm-share" style="margin-top:8px">שלח הזמנה ללקוחות</button></div>
     </div>
     <div id="adm-detail" hidden>
       <div class="actions" style="margin-top:6px"><button class="btn small ghost" type="button" id="adm-back">→ כל הלקוחות</button></div>
@@ -337,17 +354,18 @@
     <button data-tab="today" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>היום</button>
     <button data-tab="body"><svg viewBox="0 0 24 24"><path d="M4 18l5-6 4 3 7-9"/><path d="M4 21h16"/></svg>גוף ומשקל</button>
     <button data-tab="goals"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8"/></svg>יעדים</button>
-    <button data-tab="admin" id="tab-admin" hidden><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>ניהול</button>
+    <button data-tab="admin" id="tab-admin" hidden><span class="tbadge" id="adm-badge" hidden></span><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>ניהול</button>
   </div>
 </nav>
 <div class="overlay" id="tip-ov" hidden><div class="card modal"><div class="eyebrow">הטיפ היומי של FIT&amp;VIBE</div><p id="tip-text"></p><button class="btn wide" type="button" id="tip-ok">יאללה, הבנתי</button></div></div>
 <div class="overlay" id="cel-ov" hidden><div class="card modal celebrate"><div class="eyebrow">כל הכבוד!</div><div class="big num" id="cel-big"></div><p id="cel-text"></p><button class="btn wide" type="button" id="cel-ok">ממשיכים</button></div></div>
 <div class="overlay" id="inst-ov" hidden><div class="card modal inst"><div class="eyebrow">שמירה במסך הבית</div><img src="icons/icon-192.png" alt="" class="inst-icon"><div id="inst-body"></div><button class="btn ghost wide" type="button" id="inst-close">סגור</button></div></div>
+<div class="overlay" id="pend-ov" hidden><div class="card modal"><div class="eyebrow">🔔 בקשת הרשמה חדשה</div><p id="pend-ov-text"></p><button class="btn wide" type="button" id="pend-ov-go">לאישור</button><button class="btn ghost wide" type="button" id="pend-ov-x">אחר כך</button></div></div>
 <canvas id="confetti" hidden></canvas>
 <div class="toast" id="toast" hidden></div>
 
 <script src="vendor/supabase-2.57.4.js"></script>
-<script src="config.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="config.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

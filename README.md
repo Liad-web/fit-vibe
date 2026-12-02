@@ -7,7 +7,7 @@
 - **המאמן:** החשבון הראשון שנרשם הופך אוטומטית למאמן, ורואה לשונית "ניהול".
 
 ## הקמה
-1. ב־Supabase: SQL Editor → New query → להדביק את `supabase/setup.sql` → Run.
+1. ב־Supabase: SQL Editor → New query → להדביק את `supabase/setup.sql` → Run, ואחריו את `supabase/approval.sql` (אישור מנהל להרשמה).
 2. Authentication → Sign In / Providers → Email: לכבות **Confirm email** (אחרת השרת החינמי שולח רק כמה מיילים בשעה).
 3. Authentication → URL Configuration: Site URL = כתובת האתר ב־GitHub Pages.
 4. ב־`config.js` לשים את Project URL ואת המפתח anon/publishable. לעולם לא את ה־secret.

@@ -109,7 +109,7 @@ async function fetchAll(build) {
 }
 function profileToState(p) {
   S.name = p.full_name || ""; S.username = p.username || ""; S.email = p.email || ""; S.phone = p.phone || "";
-  S.isOwner = p.role === "coach";
+  S.isOwner = p.role === "coach"; S.status = S.isOwner ? "approved" : (p.status || "approved");
   S.settings = { ...DEFAULTS, ...(p.settings || {}) };
   S.fstats = { counts: { ...((p.fstats || {}).counts || {}) }, last: { ...((p.fstats || {}).last || {}) } };
   S.saved = Array.isArray(p.saved) ? p.saved : []; S.coachNote = p.coach_note || "";
@@ -369,7 +369,54 @@ function renderGallery(meals) {
 
 /* ---------- admin (coach) ---------- */
 const INVITE = "היי! 💪 מצטרפים ל-FIT&VIBE, האפליקציה שלנו למעקב אוכל, אימונים ושקילות.\n1. פתחו את הקישור (בספארי באייפון / כרום באנדרואיד)\n2. לחצו \"הרשמה\" ובחרו שם משתמש וסיסמה\n3. לחצו \"הוסף למסך הבית\" כדי שהאפליקציה תהיה אצלכם כמו כל אפליקציה\n\n";
-let clients = [], admCur = null;
+let clients = [], admCur = null, pending = [];
+/* sign-up requests waiting for approval */
+function renderPending() {
+  $("adm-pend-sec").hidden = !pending.length; $("adm-pend-n").textContent = pending.length;
+  $("adm-pend").innerHTML = pending.map(p => `<div class="pend"><span class="who"><b>${esc(p.full_name || p.email)}</b><span dir="ltr">${esc(p.email || "")}${p.phone ? " · " + esc(p.phone) : ""}</span><span> · נרשם ${new Date(p.joined).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</span></span><span class="acts"><button class="btn small ok" type="button" data-approve="${esc(p.id)}">אשר</button><button class="btn small no" type="button" data-reject="${esc(p.id)}">דחה</button></span></div>`).join("");
+  setBadge(pending.length);
+}
+function setBadge(n) { $("adm-badge").hidden = !n; $("adm-badge").textContent = n; }
+let rejArm = null;
+$("adm-pend").addEventListener("click", async e => {
+  const ok = e.target.closest("[data-approve]"), no = e.target.closest("[data-reject]"); if (!ok && !no) return;
+  const id = (ok || no).dataset.approve || (ok || no).dataset.reject;
+  if (no && rejArm !== id) { rejArm = id; no.textContent = "בטוח?"; setTimeout(() => { if (rejArm === id) { rejArm = null; no.textContent = "דחה"; } }, 3000); return; }
+  const status = ok ? "approved" : "rejected"; (ok || no).disabled = true;
+  const { error } = await sb.from("profiles").update({ status }).eq("id", id);
+  if (error) { (ok || no).disabled = false; return toast("לא הצלחתי לעדכן: " + errMsg(error)); }
+  const p = pending.find(x => x.id === id);
+  toast(ok ? "אושר! עכשיו הוא יכול להיכנס" : "הבקשה נדחתה");
+  if (ok && p && p.phone) { const l = waLink(p.phone, `היי ${(p.first_name || p.full_name || "").split(" ")[0]}, אישרתי אותך ב-FIT&VIBE 💪 אפשר להיכנס: ${appUrl()}`); if (l) toastLink(l); }
+  loadAdmin();
+});
+function toastLink(href) { const el = $("toast"); el.innerHTML = `אושר ✓ <a href="${esc(href)}" target="_blank" rel="noopener" style="color:#04210f;background:#25D366;padding:3px 8px;border-radius:8px;margin-inline-start:6px;text-decoration:none;font-weight:700">שלח לו בוואטסאפ</a>`; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, 6000); }
+async function checkPending(first) {
+  if (!S.isOwner || !sb) return;
+  const { data, error } = await sb.from("profiles").select("id,full_name,email,joined").eq("status", "pending").neq("role", "coach");
+  if (error || !data) return;
+  setBadge(data.length);
+  const seen = tryLS(() => JSON.parse(localStorage.getItem(LS + "-seenpend") || "[]")) || [];
+  const fresh = data.filter(p => !seen.includes(p.id));
+  if (!fresh.length) return;
+  tryLS(() => localStorage.setItem(LS + "-seenpend", JSON.stringify(seen.concat(fresh.map(p => p.id)).slice(-200))));
+  const names = fresh.map(p => p.full_name || p.email).join(", ");
+  $("pend-ov-text").textContent = fresh.length === 1 ? `${names} נרשם/ה ומחכה לאישור שלך.` : `${fresh.length} אנשים חדשים מחכים לאישור: ${names}`;
+  $("pend-ov").hidden = false;
+  if (document.visibilityState !== "visible" && "Notification" in window && Notification.permission === "granted") {
+    try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) reg.showNotification("FIT&VIBE: בקשת הרשמה חדשה", { body: $("pend-ov-text").textContent, icon: "icons/icon-192.png", tag: "pending" }); } catch (_) {}
+  }
+}
+$("pend-ov-go").onclick = () => { $("pend-ov").hidden = true; setTab("admin"); };
+$("pend-ov-x").onclick = () => { $("pend-ov").hidden = true; };
+async function renderNotifState() {
+  const has = "Notification" in window; const perm = has ? Notification.permission : "unsupported";
+  let topic = ""; try { const { data } = await sb.from("app_config").select("value").eq("key", "ntfy_topic").maybeSingle(); topic = data ? data.value : ""; } catch (_) {}
+  const ntfy = topic ? `<br>📱 <b>לקבל התראה לטלפון גם כשהאפליקציה סגורה:</b> התקן את האפליקציה החינמית <b>ntfy</b> (App Store / Google Play), לחץ <b>+</b> ורשום את הנושא: <code dir="ltr" style="user-select:all">${esc(topic)}</code>` : "";
+  $("notif-state").innerHTML = (perm === "granted" ? "מופעלות במכשיר הזה כשהאפליקציה פתוחה ✓" : "כשנכנסת בקשה חדשה תראה חלון קופץ ומספר אדום על לשונית ניהול.") + ntfy;
+  $("notif-on").hidden = !has || perm !== "default";
+}
+$("notif-on").onclick = async () => { try { await Notification.requestPermission(); } catch (_) {} renderNotifState(); };
 async function loadAdmin() {
   if (!S.isOwner) return;
   $("adm-list").innerHTML = `<div class="empty">טוען לקוחות…</div>`;
@@ -383,8 +430,9 @@ async function loadAdmin() {
     const byU = {}; ps.forEach(p => byU[p.id] = { settings: { ...DEFAULTS, ...(p.settings || {}) }, days: {}, weighins: {} });
     ds.forEach(r => { if (byU[r.user_id]) byU[r.user_id].days[r.date] = { date: r.date, meals: r.meals || [], workouts: r.workouts || [], water: r.water || 0 }; });
     ws.forEach(r => { if (byU[r.user_id]) byU[r.user_id].weighins[r.date] = { date: r.date, ...(r.data || {}) }; });
-    clients = ps.map(p => ({ id: p.id, name: p.full_name || p.username || p.email || "לקוח", username: p.username, email: p.email, phone: p.phone, joined: p.joined, self: p.id === S.uid, profile: p, ctx: byU[p.id] }));
-    renderAdmin();
+    pending = ps.filter(p => p.status === "pending" && p.role !== "coach"); renderPending();
+    clients = ps.filter(p => p.role === "coach" || (p.status || "approved") === "approved").map(p => ({ id: p.id, name: p.full_name || p.username || p.email || "לקוח", username: p.username, email: p.email, phone: p.phone, joined: p.joined, self: p.id === S.uid, profile: p, ctx: byU[p.id] }));
+    renderAdmin(); renderNotifState();
   } catch (e) { $("adm-list").innerHTML = `<div class="empty">לא הצלחתי לטעון לקוחות (${esc(errMsg(e))}).</div>`; }
 }
 function clientStats(c) {
@@ -654,8 +702,8 @@ const HE_ERR = [
 const heErr = e => { const m = errMsg(e); const hit = HE_ERR.find(([re]) => re.test(m)); return hit ? hit[1] : m; };
 const appUrl = () => location.origin + location.pathname.replace(/index\.html$/, "");
 function authView(v) {
-  ["in", "up", "forgot", "newpw"].forEach(k => $("f-" + k).hidden = k !== v);
-  $("auth-tabs").hidden = v === "forgot" || v === "newpw";
+  ["in", "up", "forgot", "newpw", "wait"].forEach(k => $("f-" + k).hidden = k !== v);
+  $("auth-tabs").hidden = v === "forgot" || v === "newpw" || v === "wait";
   document.querySelectorAll("[data-auth]").forEach(b => b.setAttribute("aria-pressed", b.dataset.auth === v ? "true" : "false"));
   document.querySelectorAll(".login .err").forEach(el => { el.textContent = ""; el.classList.remove("good"); });
 }
@@ -676,13 +724,17 @@ $("f-in").addEventListener("submit", async e => {
   } catch (err) { $("in-err").textContent = heErr(err); }
   finally { busyBtn(f, false); }
 });
+const pwRules = pw => ({ len: pw.length >= 8, let: /[A-Za-z]/.test(pw), num: /\d/.test(pw) });
+$("up-pw").addEventListener("input", () => { const r = pwRules($("up-pw").value); document.querySelectorAll("#pw-rules [data-r]").forEach(li => li.classList.toggle("ok", !!r[li.dataset.r])); });
 $("f-up").addEventListener("submit", async e => {
   e.preventDefault(); const f = e.target; busyBtn(f, true); $("up-err").textContent = "";
   try {
-    const username = $("up-user").value.trim().toLowerCase();
-    const { data: free, error: e1 } = await sb.rpc("username_available", { u: username }); if (e1) throw e1;
-    if (!free) throw new Error("שם המשתמש תפוס, בחר שם אחר");
-    const { data, error } = await sb.auth.signUp({ email: $("up-email").value.trim(), password: $("up-pw").value, options: { emailRedirectTo: appUrl(), data: { username, full_name: $("up-name").value.trim(), phone: $("up-phone").value.trim() } } });
+    const pw = $("up-pw").value; const r = pwRules(pw);
+    if (!r.len || !r.let || !r.num) throw new Error("הסיסמה צריכה לפחות 8 תווים, עם אות באנגלית ומספר");
+    if (pw !== $("up-pw2").value) throw new Error("שתי הסיסמאות לא זהות");
+    const first_name = $("up-first").value.trim(), last_name = $("up-last").value.trim(), phone = $("up-phone").value.trim();
+    if (phone.replace(/\D/g, "").length < 9) throw new Error("מספר הטלפון לא תקין");
+    const { data, error } = await sb.auth.signUp({ email: $("up-email").value.trim(), password: pw, options: { emailRedirectTo: appUrl(), data: { first_name, last_name, full_name: (first_name + " " + last_name).trim(), phone } } });
     if (error) throw error;
     if (!data.session) { $("up-err").classList.add("good"); $("up-err").textContent = "נשלח אליך מייל לאישור. לחץ על הקישור במייל ואז היכנס."; }
   } catch (err) { $("up-err").textContent = heErr(err); }
@@ -762,13 +814,30 @@ async function startApp(user) {
   $("login").hidden = true; $("splash").hidden = false;
   try { await loadMine(); }
   catch (e) { started = false; $("splash").hidden = true; showLogin("in"); $("in-err").textContent = "לא הצלחתי לטעון את החשבון: " + heErr(e); return; }
+  if (S.status !== "approved") { showWait(); return; }
   $("splash").hidden = true; $("app").hidden = false; $("tabs").hidden = false;
   $("tab-admin").hidden = !S.isOwner;
   S.tab = tryLS(() => localStorage.getItem(LS + "-tab")) || "today"; if (S.tab === "admin" && !S.isOwner) S.tab = "today";
   render(); renderPlate(); renderFoods(); renderAccount(); setTab(S.tab);
   installTip();
   setTimeout(maybeTip, 900);
+  if (S.isOwner) { checkPending(true); setInterval(() => checkPending(false), 60e3); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkPending(false); }); }
 }
+/* waiting for the coach's approval */
+function showWait() {
+  showLogin("wait");
+  $("wait-name").textContent = S.name.split(" ")[0] || "";
+  const rej = S.status === "rejected";
+  $("wait-title").textContent = rej ? "הבקשה לא אושרה" : "הבקשה נשלחה ⏳";
+  $("wait-text").innerHTML = rej ? "המאמן לא אישר את ההרשמה. אם זו טעות, פנה אליו ישירות." : `תודה <b>${esc(S.name.split(" ")[0] || "")}</b>! הבקשה שלך להצטרף ל-FIT&amp;VIBE נשלחה למאמן. ברגע שהוא יאשר, תוכל להיכנס ולהתחיל.`;
+  $("wait-check").hidden = rej;
+}
+$("wait-check").onclick = async () => {
+  const b = $("wait-check"); b.disabled = true;
+  try { const { data } = await sb.from("profiles").select("status").eq("id", S.uid).maybeSingle(); if (data && data.status === "approved") { started = false; const { data: s } = await sb.auth.getSession(); if (s.session) return startApp(s.session.user); } else toast("עוד לא אושר. ננסה שוב עוד מעט"); }
+  catch (e) { toast("אין חיבור, נסה שוב"); } finally { b.disabled = false; }
+};
+$("wait-out").onclick = () => $("logout").click();
 
 (function boot() {
   if ("serviceWorker" in navigator) {
