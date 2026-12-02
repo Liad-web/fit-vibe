@@ -28,6 +28,10 @@ create table if not exists public.private_config (key text primary key, value te
 alter table public.private_config enable row level security;
 revoke all on public.private_config from anon, authenticated;
 
+-- The reminder function runs as service_role; this project does not grant tables automatically.
+grant all on public.private_config, public.push_subs, public.push_log to service_role;
+grant select on public.profiles, public.days, public.weighins to service_role;
+
 -- The app asks for the public key so the phone can subscribe.
 create or replace function public.vapid_public_key() returns text
 language sql stable security definer set search_path = public as $$
