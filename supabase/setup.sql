@@ -98,6 +98,12 @@ grant execute on function public.email_for_login(text) to anon, authenticated;
 grant execute on function public.username_available(text) to anon, authenticated;
 grant execute on function public.is_coach() to authenticated;
 
+-- Table access for signed-in users (row level security below decides which rows).
+grant usage on schema public to anon, authenticated;
+grant select, update on public.profiles to authenticated;
+grant select, insert, update, delete on public.days to authenticated;
+grant select, insert, update, delete on public.weighins to authenticated;
+
 -- ============ row level security ============
 alter table public.profiles enable row level security;
 alter table public.days     enable row level security;
