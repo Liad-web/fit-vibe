@@ -1,6 +1,6 @@
 // FIT&VIBE service worker: lets the app open fast and install to the home screen.
 // Network first (so updates show up right away), cached copy when offline. Data calls to Supabase are never cached.
-const CACHE = "fitvibe-v3";
+const CACHE = "fitvibe-v4";
 const SHELL = ["./", "index.html", "style.css", "app.js", "config.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "vendor/supabase-2.57.4.js"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -9,6 +9,6 @@ self.addEventListener("fetch", e => {
   const url = new URL(req.url);
   const cacheable = url.origin === location.origin || url.hostname === "cdn.jsdelivr.net" || url.hostname.endsWith("fonts.googleapis.com") || url.hostname.endsWith("fonts.gstatic.com");
   if (!cacheable) return;
-  e.respondWith(fetch(req).then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); } return res; })
+  e.respondWith(fetch(req, url.origin === location.origin ? { cache: "no-cache" } : undefined).then(res => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); } return res; })
     .catch(() => caches.match(req).then(r => r || (req.mode === "navigate" ? caches.match("index.html") : Response.error()))));
 });

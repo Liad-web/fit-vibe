@@ -771,7 +771,17 @@ async function startApp(user) {
 }
 
 (function boot() {
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator) {
+    // Pick up new versions automatically: check for an update whenever the app is opened again, then reload once.
+    const hadController = !!navigator.serviceWorker.controller; let reloading = false, pendingReload = false;
+    const reloadNow = () => { if (reloading) return; reloading = true; location.reload(); };
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (!hadController) return; if (plate.length || pendingPhoto) pendingReload = true; else reloadNow(); });
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => {
+      const check = () => reg.update().catch(() => {});
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); else if (pendingReload) reloadNow(); });
+      setInterval(check, 30 * 60e3);
+    }).catch(() => {});
+  }
   if (!window.supabase || !CFG.supabaseUrl || /YOUR_/.test(CFG.supabaseUrl + CFG.supabaseKey)) {
     showLogin("in"); $("in-err").textContent = "האפליקציה עוד לא מחוברת לשרת (חסרים פרטי Supabase ב-config.js)."; return;
   }
