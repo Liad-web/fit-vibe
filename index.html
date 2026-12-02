@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>FIT&amp;VIBE</title>
+<meta name="description" content="FIT&VIBE · איתך כל הדרך עד לתוצאה">
+<meta name="theme-color" content="#08090C">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="FIT&amp;VIBE">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Heebo:wght@400;500;700&family=Rubik:wght@500;600;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="splash" id="splash"><div class="logo" dir="ltr">FIT<span>&amp;</span>VIBE</div></div>
+
+<!-- ========== login / sign-up ========== -->
+<div id="login" class="login" hidden>
+  <div class="box">
+    <div><div class="logo" dir="ltr">FIT<span>&amp;</span>VIBE</div><div class="slogan" style="margin-top:8px">איתך כל הדרך עד לתוצאה</div></div>
+    <div class="card">
+      <div class="auth-tabs" id="auth-tabs" role="group" aria-label="כניסה או הרשמה">
+        <button type="button" data-auth="in" aria-pressed="true">כניסה</button>
+        <button type="button" data-auth="up" aria-pressed="false">הרשמה</button>
+      </div>
+
+      <form class="form" id="f-in">
+        <label class="f">שם משתמש או מייל<input id="in-id" autocomplete="username" required autocapitalize="off" spellcheck="false" dir="ltr"></label>
+        <label class="f">סיסמה<input id="in-pw" type="password" autocomplete="current-password" required dir="ltr"></label>
+        <p class="err" id="in-err" role="alert"></p>
+        <button class="btn wide" type="submit">כניסה</button>
+        <button class="linkbtn" type="button" id="go-forgot">שכחתי סיסמה</button>
+      </form>
+
+      <form class="form" id="f-up" hidden>
+        <label class="f">שם מלא<input id="up-name" autocomplete="name" required></label>
+        <label class="f">שם משתמש (באנגלית, לכניסה)<input id="up-user" autocomplete="username" required pattern="[A-Za-z0-9_.\-]{3,20}" title="3 עד 20 תווים: אותיות באנגלית, מספרים, נקודה, מקף" autocapitalize="off" spellcheck="false" dir="ltr"></label>
+        <label class="f">מייל<input id="up-email" type="email" autocomplete="email" required dir="ltr"></label>
+        <label class="f">טלפון (לא חובה, בשביל הודעות מהמאמן)<input id="up-phone" type="tel" autocomplete="tel" inputmode="tel" dir="ltr" placeholder="050-0000000"></label>
+        <label class="f">סיסמה (לפחות 6 תווים)<input id="up-pw" type="password" autocomplete="new-password" minlength="6" required dir="ltr"></label>
+        <p class="err" id="up-err" role="alert"></p>
+        <button class="btn wide" type="submit">יצירת חשבון</button>
+      </form>
+
+      <form class="form" id="f-forgot" hidden>
+        <h2>איפוס סיסמה</h2>
+        <label class="f">המייל שנרשמת איתו<input id="fg-email" type="email" autocomplete="email" required dir="ltr"></label>
+        <p class="err" id="fg-err" role="alert"></p>
+        <button class="btn wide" type="submit">שלחו לי קישור</button>
+        <button class="linkbtn" type="button" id="fg-back">חזרה לכניסה</button>
+      </form>
+
+      <form class="form" id="f-newpw" hidden>
+        <h2>סיסמה חדשה</h2>
+        <label class="f">סיסמה חדשה<input id="np-pw" type="password" autocomplete="new-password" minlength="6" required dir="ltr"></label>
+        <p class="err" id="np-err" role="alert"></p>
+        <button class="btn wide" type="submit">שמור סיסמה</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ========== app ========== -->
+<div id="app" hidden>
+  <div class="brand"><div class="logo" dir="ltr">FIT<span>&amp;</span>VIBE</div><div class="slogan">איתך כל הדרך עד לתוצאה</div></div>
+  <div class="topbar">
+    <h1 id="hdr-title">היום</h1>
+    <div class="datenav" id="datenav">
+      <button class="icon-btn" id="d-prev" aria-label="יום קודם">›</button>
+      <input type="date" id="d-pick" aria-label="תאריך">
+      <button class="icon-btn" id="d-next" aria-label="יום הבא">‹</button>
+    </div>
+  </div>
+  <div id="status" class="note" hidden></div>
+
+  <main id="v-today">
+    <div class="note onboard" id="onboard" hidden style="margin-bottom:10px"><b>ברוכים הבאים!</b> כדי שהיעד היומי יהיה מדויק, מלא גובה, גיל ומשקל במסך <button class="linkbtn" type="button" data-goto="goals" style="padding:0">יעדים</button>. עד אז היעד הוא הערכה כללית.</div>
+    <div class="note install" id="install-tip" hidden style="margin-bottom:10px"></div>
+    <div class="note coach" id="coach-note" hidden></div>
+    <div class="streak-row" id="streak-row"></div>
+    <div id="nudges"></div>
+    <div class="card summary">
+      <div class="ring">
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFA03A"/><stop offset="1" stop-color="#FF6A2B"/></linearGradient></defs>
+          <circle cx="60" cy="60" r="52" stroke="#1E2129" stroke-width="10" fill="none"></circle>
+          <circle class="prog" id="ring-prog" cx="60" cy="60" r="52" stroke="url(#rg)" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="326.7"></circle>
+          <circle cx="60" cy="60" r="41" stroke="#1E2129" stroke-width="6" fill="none"></circle><circle class="prog" id="ring-prot" cx="60" cy="60" r="41" stroke="#FFB547" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="257.6" stroke-dashoffset="257.6"></circle>
+        </svg>
+        <div class="center"><span class="lbl" id="r-left-top">נשארו</span><span class="big num" id="r-left">—</span><span class="lbl">קלוריות</span></div>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><div class="k">יעד קלורי יומי</div><div class="v num" id="k-goal">—</div></div>
+        <div class="kpi"><div class="k">נאכל</div><div class="v num" id="k-eaten">—</div></div>
+        <div class="kpi"><div class="k">אימונים</div><div class="v num good" id="k-burn">—</div></div>
+      </div>
+      <div style="width:100%">
+        <div class="eq num" style="border:0;padding:0"><div><span class="muted">חלבון <span class="small">(הטבעת הפנימית)</span></span><span><b id="e-prot">—</b> <span class="muted" id="e-prot-t"></span></span></div></div>
+        <div class="bar"><i id="prot-bar" style="width:0"></i></div>
+      </div>
+      <details class="more" style="width:100%"><summary>איך מחושב היעד?</summary>
+        <div class="eq num" style="margin-top:8px">
+          <div><span class="muted">מטבוליזם</span><span id="e-maint">—</span></div>
+          <div><span class="muted">+ אימונים</span><span id="e-burn" class="good">—</span></div>
+          <div><span class="muted">− גירעון</span><span id="e-def" class="bad">—</span></div>
+          <div class="tot"><span>יעד קלורי יומי</span><span id="e-budget">—</span></div>
+        </div>
+      </details>
+    </div>
+
+    <section>
+      <div class="sec-head"><h2>מים</h2><span class="small muted num" id="water-txt"></span></div>
+      <div class="card water">
+        <button class="wbtn" type="button" id="w-minus" aria-label="הורד כוס">−</button>
+        <div class="glasses" id="glasses"></div>
+        <button class="wbtn" type="button" id="w-plus" aria-label="הוסף כוס" style="border-color:#5AA9FF;color:#5AA9FF">+</button>
+      </div>
+    </section>
+
+    <section>
+      <div class="sec-head"><h2>ארוחות</h2><span class="small muted num" id="meal-tot"></span></div>
+      <div class="searchbox">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        <input id="f-search" class="search" type="search" placeholder="חפש מזון והוסף לארוחה" aria-label="חפש מזון" autocomplete="off">
+      </div>
+      <div class="card picker" id="picker" hidden>
+        <div class="picker-head"><span class="small muted">לחץ + על כל מזון ורשום גרמים</span><button class="btn small ghost" type="button" id="picker-close">סגור</button></div>
+        <div class="cats" id="f-cats" role="tablist" aria-label="קטגוריות מזון"></div>
+        <div class="foods" id="f-list"></div>
+      </div>
+      <div class="plate" id="plate" hidden>
+        <div class="plate-head"><b>הארוחה שלך</b><span class="num small" id="plate-tot"></span></div>
+        <div id="plate-items"></div>
+        <div class="photo-row" style="margin-top:6px">
+          <label class="btn small ghost cam" for="m-photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>צלם</label>
+          <img id="m-photo-prev" class="thumb-lg" alt="תמונת הארוחה" hidden>
+          <button type="button" class="x" id="m-photo-x" hidden aria-label="הסר תמונה">×</button>
+          <span style="flex:1"></span>
+          <button class="btn small" type="button" id="m-save">שמור ארוחה</button>
+        </div>
+      </div>
+      <div class="actions" style="margin-top:10px">
+        <label class="btn small ghost cam" for="m-photo" id="cam-solo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>צלם ארוחה</label>
+        <input id="m-photo" type="file" accept="image/*" capture="environment" hidden>
+        <button class="btn small ghost" type="button" id="same-yday">כמו אתמול</button>
+      </div>
+      <div class="chips" id="presets" style="margin:10px 0 0"></div>
+      <div class="list" id="meal-list" style="margin-top:10px"></div>
+      <details class="more" style="margin-top:10px"><summary>יודע את הקלוריות? הוספה ידנית</summary>
+        <form id="meal-form" class="form card" style="margin-top:8px">
+          <label class="f">מה אכלת<input id="m-name" required placeholder="למשל: סלט עם טונה"></label>
+          <div class="grid2">
+            <label class="f">קלוריות<input id="m-kcal" type="number" inputmode="numeric" min="0" required></label>
+            <label class="f">חלבון (גרם)<input id="m-prot" type="number" inputmode="decimal" min="0" step="0.5"></label>
+          </div>
+          <div class="actions"><button class="btn small" type="submit">הוסף</button></div>
+        </form>
+      </details>
+    </section>
+
+    <section id="gal-sec" hidden>
+      <div class="sec-head"><h2>היום בתמונות</h2><span class="small muted" id="gal-count"></span></div>
+      <div class="gallery" id="gallery"></div>
+    </section>
+
+    <section>
+      <div class="sec-head"><h2>אימונים</h2><span class="small good num" id="wk-tot"></span></div>
+      <div class="list" id="wk-list"></div>
+      <details class="more" style="margin-top:10px" id="wk-details"><summary>הוסף אימון</summary>
+        <form class="form card" id="wk-form" style="margin-top:8px">
+          <div class="seg" role="group" aria-label="סוג אימון">
+            <button type="button" data-k="run" aria-pressed="false">ריצה</button>
+            <button type="button" data-k="strength" aria-pressed="true">כוח</button>
+            <button type="button" data-k="incline" aria-pressed="false">הליכה בשיפוע</button>
+          </div>
+          <div class="grid2" data-for="run" hidden>
+            <label class="f">מרחק (ק״מ)<input id="w-km" type="number" inputmode="decimal" step="0.01" min="0"></label>
+            <label class="f">קצב (דק׳ לק״מ)<input id="w-pace" placeholder="5:45"></label>
+          </div>
+          <div class="grid2" data-for="strength">
+            <label class="f">משך (דקות)<input id="w-smin" type="number" inputmode="numeric" min="0" value="60"></label>
+            <label class="f">עצימות<select id="w-sint"><option value="3.5">רגילה</option><option value="5">גבוהה</option><option value="2.5">קלה</option></select></label>
+          </div>
+          <div class="grid3" data-for="incline" hidden>
+            <label class="f">דקות<input id="w-imin" type="number" inputmode="numeric" min="0" value="15"></label>
+            <label class="f">שיפוע %<input id="w-inc" type="number" inputmode="decimal" step="0.5" min="0" value="13"></label>
+            <label class="f">קמ״ש<input id="w-spd" type="number" inputmode="decimal" step="0.1" min="0" value="3.7"></label>
+          </div>
+          <div class="est small" id="w-est"></div>
+          <div class="actions"><button class="btn small" type="submit">הוסף אימון</button></div>
+        </form>
+      </details>
+    </section>
+
+    <section id="daysum-sec" hidden>
+      <div class="sec-head"><h2>סיכום היום</h2></div>
+      <div class="card sumcard" id="daysum"></div>
+    </section>
+  </main>
+
+  <main id="v-body" hidden>
+    <div class="note suggest" id="smart-adj" hidden style="margin-top:6px"></div>
+    <div class="metrics" id="metrics" style="margin-top:6px"></div>
+    <section>
+      <div class="sec-head"><h2 id="chart-title">משקל</h2><span class="small muted" id="chart-sub"></span></div>
+      <div class="chart" id="chart"></div>
+    </section>
+    <section>
+      <div class="sec-head"><h2>קצב התקדמות</h2></div>
+      <div class="list" id="proj"></div>
+    </section>
+    <section>
+      <div class="sec-head"><h2>שקילה חדשה</h2></div>
+      <form class="form card" id="wi-form">
+        <div class="grid2">
+          <label class="f">תאריך<input id="wi-date" type="date" required></label>
+          <label class="f">משקל (ק״ג)<input id="wi-kg" type="number" inputmode="decimal" step="0.1" min="30" required></label>
+          <label class="f">אחוז שומן<input id="wi-fat" type="number" inputmode="decimal" step="0.1" min="0" max="70"></label>
+          <label class="f">אחוז מים<input id="wi-water" type="number" inputmode="decimal" step="0.1" min="0" max="90"></label>
+          <label class="f">מסת שריר (ק״ג)<input id="wi-muscle" type="number" inputmode="decimal" step="0.1" min="0"></label>
+          <label class="f">מטבוליזם (קק״ל)<input id="wi-bmr" type="number" inputmode="numeric" min="0"></label>
+          <label class="f">שומן בטני / ויסצרלי<input id="wi-visc" type="number" inputmode="decimal" step="0.5" min="0"></label>
+          <label class="f">BMI<input id="wi-bmi" disabled placeholder="מחושב לבד"></label>
+        </div>
+        <details class="more"><summary>היקפים (ס״מ) ותמונת התקדמות</summary>
+          <div class="grid3" style="margin-top:8px">
+            <label class="f">מותניים<input id="wi-waist" type="number" inputmode="decimal" step="0.5" min="0"></label>
+            <label class="f">אגן<input id="wi-hips" type="number" inputmode="decimal" step="0.5" min="0"></label>
+            <label class="f">חזה<input id="wi-chest" type="number" inputmode="decimal" step="0.5" min="0"></label>
+            <label class="f">זרוע<input id="wi-arm" type="number" inputmode="decimal" step="0.5" min="0"></label>
+            <label class="f">ירך<input id="wi-thigh" type="number" inputmode="decimal" step="0.5" min="0"></label>
+          </div>
+          <div class="actions" style="margin-top:8px"><label class="btn small ghost cam" for="wi-photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>תמונת התקדמות</label><input id="wi-photo" type="file" accept="image/*" hidden><img id="wi-photo-prev" class="thumb-lg" alt="" hidden></div>
+        </details>
+        <p class="small muted" style="margin:0">רק משקל הוא חובה. את שאר המדדים מעתיקים ממשקל חכם, אם יש.</p>
+        <div class="actions"><button class="btn" type="submit">שמור שקילה</button></div>
+      </form>
+      <div class="list" id="wi-list" style="margin-top:10px"></div>
+    </section>
+    <section>
+      <div class="sec-head"><h2>הדוח השבועי</h2><span class="small muted">7 הימים האחרונים</span></div>
+      <div class="report" id="report"></div>
+    </section>
+    <section>
+      <div class="sec-head"><h2>ההישגים שלי</h2><span class="small muted" id="badge-count"></span></div>
+      <div class="badges" id="badges"></div>
+    </section>
+    <section id="ptgal-sec" hidden>
+      <div class="sec-head"><h2>תמונות התקדמות</h2></div>
+      <div class="ptgal" id="ptgal"></div>
+    </section>
+  </main>
+
+  <main id="v-goals" hidden>
+    <form class="form card" id="set-form" style="margin-top:6px">
+      <h2>נתוני גוף</h2>
+      <div class="grid2">
+        <label class="f">מין<select id="st-sex"><option value="m">גבר</option><option value="f">אישה</option></select></label>
+        <label class="f">גיל<input id="st-age" type="number" inputmode="numeric"></label>
+        <label class="f">גובה (ס״מ)<input id="st-height" type="number" inputmode="numeric"></label>
+        <label class="f">משקל (ק״ג)<input id="st-weight" type="number" step="0.1" inputmode="decimal"></label>
+      </div>
+      <h2 style="margin-top:8px">יעדים</h2>
+      <div class="grid2">
+        <label class="f">מטבוליזם (קק״ל ביום)<input id="st-maint" type="number" inputmode="numeric"></label>
+        <label class="f">גירעון יומי<input id="st-def" type="number" inputmode="numeric" step="50"></label>
+        <label class="f">יעד חלבון (גרם)<input id="st-prot" type="number" inputmode="numeric"></label>
+        <label class="f">משקל יעד (ק״ג)<input id="st-goal" type="number" step="0.1" inputmode="decimal"></label>
+      </div>
+      <div class="small muted" id="st-hint"></div>
+      <div class="actions"><button class="btn" type="submit">שמור</button><button class="btn small ghost" type="button" id="st-calc">חשב מטבוליזם מהנתונים</button></div>
+    </form>
+    <div class="note" style="margin-top:12px">
+      <b>איך מחושבת השריפה באימון (הערכה):</b> ריצה כ-1 קק״ל לכל ק״ג משקל לכל ק״מ. הליכה בשיפוע לפי נוסחת ACSM (מהירות ושיפוע). כוח לפי משך ועצימות. כל המספרים הם תוספת מעבר למטבוליזם.
+    </div>
+    <section>
+      <div class="sec-head"><h2>החשבון שלי</h2></div>
+      <div class="card acct"><div><div id="acct-name" style="font-weight:700"></div><div class="small muted" id="acct-sub" dir="ltr" style="text-align:right"></div></div><button class="btn small ghost" type="button" id="logout">יציאה</button></div>
+    </section>
+  </main>
+
+  <main id="v-admin" hidden>
+    <div id="adm-list-view">
+      <div class="kpis" id="adm-kpis" style="margin-top:6px"></div>
+      <section id="adm-alerts-sec" hidden>
+        <div class="sec-head"><h2>דורשים תשומת לב</h2></div>
+        <div class="list" id="adm-alerts"></div>
+      </section>
+      <section>
+        <div class="sec-head"><h2>הלקוחות שלך</h2><button class="btn small ghost" type="button" id="adm-refresh">רענן</button></div>
+        <input class="search search-clients" id="adm-q" type="search" placeholder="חיפוש לקוח" aria-label="חיפוש לקוח">
+        <div class="list" id="adm-list"></div>
+      </section>
+      <div class="note" style="margin-top:14px"><b>איך מוסיפים לקוח:</b> שולחים לו את הקישור לאפליקציה. הוא לוחץ "הרשמה", ומרגע זה הוא מופיע כאן. כל לקוח רואה רק את הנתונים של עצמו. <button class="btn small ghost" type="button" id="adm-share" style="margin-top:8px">העתק קישור ללקוחות</button></div>
+    </div>
+    <div id="adm-detail" hidden>
+      <div class="actions" style="margin-top:6px"><button class="btn small ghost" type="button" id="adm-back">→ כל הלקוחות</button></div>
+      <h2 id="ad-name" style="margin-top:12px;font-size:1.4rem"></h2>
+      <div class="small muted" id="ad-sub" style="margin-top:2px"></div>
+      <div class="metrics" id="ad-metrics" style="margin-top:10px"></div>
+      <section><div class="sec-head"><h2>משקל</h2></div><div class="chart" id="ad-chart"></div></section>
+      <section><div class="sec-head"><h2>14 הימים האחרונים</h2></div><div class="list scroll-x"><table class="tbl num" id="ad-days"></table></div></section>
+      <section id="ad-ph-sec" hidden><div class="sec-head"><h2>תמונות התקדמות</h2></div><div class="ptgal" id="ad-ph"></div></section>
+      <section>
+        <div class="sec-head"><h2>יעדים ללקוח</h2></div>
+        <form class="form card" id="ad-goals">
+          <div class="grid2">
+            <label class="f">מטבוליזם<input id="ad-maint" type="number" inputmode="numeric"></label>
+            <label class="f">גירעון יומי<input id="ad-def" type="number" inputmode="numeric" step="50"></label>
+            <label class="f">יעד חלבון<input id="ad-prot" type="number" inputmode="numeric"></label>
+            <label class="f">משקל יעד<input id="ad-goal" type="number" step="0.1" inputmode="decimal"></label>
+          </div>
+          <div class="chips" id="ad-tpl" style="margin:0"></div>
+          <label class="f">הודעה מהמאמן (מופיעה ללקוח בדף הבית)<textarea id="ad-note" rows="3"></textarea></label>
+          <div class="actions"><button class="btn" type="submit">שמור ללקוח</button><a class="btn small wa" id="ad-wa" target="_blank" rel="noopener" hidden>שלח גם בוואטסאפ</a></div>
+        </form>
+      </section>
+    </div>
+  </main>
+</div>
+
+<nav class="tabs" id="tabs" aria-label="ניווט" hidden>
+  <div class="in">
+    <button data-tab="today" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>היום</button>
+    <button data-tab="body"><svg viewBox="0 0 24 24"><path d="M4 18l5-6 4 3 7-9"/><path d="M4 21h16"/></svg>גוף ומשקל</button>
+    <button data-tab="goals"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8"/></svg>יעדים</button>
+    <button data-tab="admin" id="tab-admin" hidden><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>ניהול</button>
+  </div>
+</nav>
+<div class="overlay" id="tip-ov" hidden><div class="card modal"><div class="eyebrow">הטיפ היומי של FIT&amp;VIBE</div><p id="tip-text"></p><button class="btn wide" type="button" id="tip-ok">יאללה, הבנתי</button></div></div>
+<div class="overlay" id="cel-ov" hidden><div class="card modal celebrate"><div class="eyebrow">כל הכבוד!</div><div class="big num" id="cel-big"></div><p id="cel-text"></p><button class="btn wide" type="button" id="cel-ok">ממשיכים</button></div></div>
+<canvas id="confetti" hidden></canvas>
+<div class="toast" id="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
