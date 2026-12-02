@@ -65,6 +65,7 @@
         <button class="btn wide" type="submit">שמור סיסמה</button>
       </form>
     </div>
+    <button class="btn ghost wide inst-open" type="button" data-install hidden>📲 הוסף את FIT&amp;VIBE למסך הבית</button>
   </div>
 </div>
 
@@ -284,6 +285,7 @@
     <section>
       <div class="sec-head"><h2>החשבון שלי</h2></div>
       <div class="card acct"><div><div id="acct-name" style="font-weight:700"></div><div class="small muted" id="acct-sub" dir="ltr" style="text-align:right"></div></div><button class="btn small ghost" type="button" id="logout">יציאה</button></div>
+      <button class="btn ghost wide inst-open" type="button" data-install hidden style="margin-top:10px">📲 הוסף למסך הבית</button>
     </section>
   </main>
 
@@ -299,7 +301,7 @@
         <input class="search search-clients" id="adm-q" type="search" placeholder="חיפוש לקוח" aria-label="חיפוש לקוח">
         <div class="list" id="adm-list"></div>
       </section>
-      <div class="note" style="margin-top:14px"><b>איך מוסיפים לקוח:</b> שולחים לו את הקישור לאפליקציה. הוא לוחץ "הרשמה", ומרגע זה הוא מופיע כאן. כל לקוח רואה רק את הנתונים של עצמו. <button class="btn small ghost" type="button" id="adm-share" style="margin-top:8px">העתק קישור ללקוחות</button></div>
+      <div class="note" style="margin-top:14px"><b>איך מוסיפים לקוח:</b> שולחים לו את הקישור לאפליקציה. הוא לוחץ "הרשמה", ומרגע זה הוא מופיע כאן. כל לקוח רואה רק את הנתונים של עצמו. <button class="btn small ghost" type="button" id="adm-share" style="margin-top:8px">שלח הזמנה ללקוחות</button></div>
     </div>
     <div id="adm-detail" hidden>
       <div class="actions" style="margin-top:6px"><button class="btn small ghost" type="button" id="adm-back">→ כל הלקוחות</button></div>
@@ -337,6 +339,7 @@
 </nav>
 <div class="overlay" id="tip-ov" hidden><div class="card modal"><div class="eyebrow">הטיפ היומי של FIT&amp;VIBE</div><p id="tip-text"></p><button class="btn wide" type="button" id="tip-ok">יאללה, הבנתי</button></div></div>
 <div class="overlay" id="cel-ov" hidden><div class="card modal celebrate"><div class="eyebrow">כל הכבוד!</div><div class="big num" id="cel-big"></div><p id="cel-text"></p><button class="btn wide" type="button" id="cel-ok">ממשיכים</button></div></div>
+<div class="overlay" id="inst-ov" hidden><div class="card modal inst"><div class="eyebrow">שמירה במסך הבית</div><img src="icons/icon-192.png" alt="" class="inst-icon"><div id="inst-body"></div><button class="btn ghost wide" type="button" id="inst-close">סגור</button></div></div>
 <canvas id="confetti" hidden></canvas>
 <div class="toast" id="toast" hidden></div>
 

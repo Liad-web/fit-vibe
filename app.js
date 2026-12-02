@@ -341,6 +341,7 @@ function renderGallery(meals) {
 
 
 /* ---------- admin (coach) ---------- */
+const INVITE = "היי! 💪 מצטרפים ל-FIT&VIBE, האפליקציה שלנו למעקב אוכל, אימונים ושקילות.\n1. פתחו את הקישור (בספארי באייפון / כרום באנדרואיד)\n2. לחצו \"הרשמה\" ובחרו שם משתמש וסיסמה\n3. לחצו \"הוסף למסך הבית\" כדי שהאפליקציה תהיה אצלכם כמו כל אפליקציה\n\n";
 let clients = [], admCur = null;
 async function loadAdmin() {
   if (!S.isOwner) return;
@@ -408,9 +409,10 @@ $("adm-q").addEventListener("input", () => renderAdmin());
 $("adm-back").onclick = () => { $("adm-detail").hidden = true; $("adm-list-view").hidden = false; renderAdmin(); };
 $("adm-refresh").onclick = loadAdmin;
 $("adm-share").onclick = async () => {
-  const url = location.origin + location.pathname;
-  try { if (navigator.share) { await navigator.share({ title: "FIT&VIBE", text: "הצטרפו ל-FIT&VIBE", url }); return; } } catch (e) { return; }
-  try { await navigator.clipboard.writeText(url); toast("הקישור הועתק"); } catch (e) { prompt("העתק את הקישור:", url); }
+  const url = appUrl();
+  const text = INVITE + url;
+  try { if (navigator.share) { await navigator.share({ title: "FIT&VIBE", text }); return; } } catch (e) { return; }
+  try { await navigator.clipboard.writeText(text); toast("ההזמנה הועתקה, אפשר להדביק בוואטסאפ"); } catch (e) { prompt("העתק את ההזמנה:", text); }
 };
 $("ad-note").addEventListener("input", updateWa);
 $("ad-goals").addEventListener("submit", async e => {
@@ -623,14 +625,14 @@ const HE_ERR = [
   [/failed to fetch|network/i, "אין חיבור לשרת. בדוק אינטרנט ונסה שוב"],
 ];
 const heErr = e => { const m = errMsg(e); const hit = HE_ERR.find(([re]) => re.test(m)); return hit ? hit[1] : m; };
-const appUrl = () => location.origin + location.pathname;
+const appUrl = () => location.origin + location.pathname.replace(/index\.html$/, "");
 function authView(v) {
   ["in", "up", "forgot", "newpw"].forEach(k => $("f-" + k).hidden = k !== v);
   $("auth-tabs").hidden = v === "forgot" || v === "newpw";
   document.querySelectorAll("[data-auth]").forEach(b => b.setAttribute("aria-pressed", b.dataset.auth === v ? "true" : "false"));
   document.querySelectorAll(".login .err").forEach(el => { el.textContent = ""; el.classList.remove("good"); });
 }
-function showLogin(v) { $("splash").hidden = true; $("app").hidden = true; $("tabs").hidden = true; $("login").hidden = false; authView(v || "in"); }
+function showLogin(v) { refreshInstallButtons(); $("splash").hidden = true; $("app").hidden = true; $("tabs").hidden = true; $("login").hidden = false; authView(v || "in"); }
 const busyBtn = (form, on) => { const b = form.querySelector("button[type=submit]"); if (b) b.disabled = on; };
 document.querySelectorAll("[data-auth]").forEach(b => b.onclick = () => authView(b.dataset.auth));
 $("go-forgot").onclick = () => { authView("forgot"); const v = $("in-id").value.trim(); if (v.includes("@")) $("fg-email").value = v; };
@@ -680,21 +682,51 @@ function renderAccount() {
   $("acct-sub").textContent = [S.username ? "@" + S.username : "", S.email].filter(Boolean).join(" · ");
   const s = S.settings; $("onboard").hidden = !!(s.height && s.age && s.weight);
 }
-function installTip() {
-  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
-  if (standalone || tryLS(() => localStorage.getItem(LS + "-noinstall"))) return;
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const el = $("install-tip");
-  const close = `<button class="linkbtn" type="button" id="inst-x">לא עכשיו</button>`;
-  if (ios) { el.innerHTML = `<b style="color:#5AA9FF">שים את FIT&amp;VIBE במסך הבית:</b> בספארי לחץ על כפתור השיתוף (ריבוע עם חץ) ואז "הוסף למסך הבית". ${close}`; el.hidden = false; }
-  else if (deferredInstall) { el.innerHTML = `<b style="color:#5AA9FF">התקן את FIT&amp;VIBE כאפליקציה</b> <button class="btn small" type="button" id="inst-go">התקן</button> ${close}`; el.hidden = false; }
-  el.onclick = async e => {
-    if (e.target.id === "inst-x") { tryLS(() => localStorage.setItem(LS + "-noinstall", "1")); el.hidden = true; }
-    if (e.target.id === "inst-go" && deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice.catch(() => {}); deferredInstall = null; el.hidden = true; }
-  };
-}
+/* ---------- add to home screen ---------- */
+const UA = navigator.userAgent;
+const isIOS = /iphone|ipad|ipod/i.test(UA) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isAndroid = /android/i.test(UA);
+const inApp = /FBAN|FBAV|Instagram|WhatsApp|Line\/|TikTok|Snapchat|GSA\//i.test(UA);
+const iosOther = isIOS && /CriOS|FxiOS|EdgiOS|OPiOS/i.test(UA);
+const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const SVG_SHARE = `<span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 11v9h14v-9"/></svg></span>`;
+const SVG_PLUS = `<span class="ico"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg></span>`;
+const SVG_DOTS = `<span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/></svg></span>`;
 let deferredInstall = null;
-addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredInstall = e; if (!$("app").hidden) installTip(); });
+function installGuideHTML() {
+  const link = `<div class="copyrow"><span style="flex:1" dir="ltr">${esc(appUrl())}</span><button class="btn small ghost" type="button" id="inst-copy">העתק</button></div>`;
+  if (inApp) return `<div class="warn">פתחת את הקישור מתוך אפליקציה אחרת (וואטסאפ, אינסטגרם וכו׳). משם אי אפשר להוסיף למסך הבית.</div>
+    <ol class="steps"><li><span>לחץ על ${SVG_DOTS} או על החץ בפינת המסך ובחר <b>${isIOS ? "פתח בספארי" : "פתח בדפדפן"}</b>.<br><span class="small muted">או העתק את הקישור והדבק ב${isIOS ? "ספארי" : "כרום"}:</span></span></li></ol>${link}`;
+  if (isIOS) return `${iosOther ? `<div class="warn">הכי טוב לעשות את זה ב<b>ספארי</b>. אם זה לא עובד כאן, העתק את הקישור ופתח בספארי.</div>${link}` : ""}
+    <ol class="steps">
+      <li><span>לחץ על כפתור השיתוף ${SVG_SHARE} ${iosOther ? "(למעלה ליד שורת הכתובת)" : "(בתחתית המסך, או למעלה ליד הכתובת)"}.</span></li>
+      <li><span>גלול למטה ובחר <b>הוסף למסך הבית</b> ${SVG_PLUS}</span></li>
+      <li><span>לחץ <b>הוסף</b> בפינה. זהו! האייקון של FIT&amp;VIBE יופיע במסך הבית.</span></li>
+    </ol>`;
+  if (isAndroid) return deferredInstall ? `<p style="margin:0">לחיצה אחת והאפליקציה אצלך במסך הבית:</p><button class="btn wide" type="button" id="inst-go">📲 התקן עכשיו</button>`
+    : `<ol class="steps"><li><span>בכרום, לחץ על ${SVG_DOTS} למעלה בפינה.</span></li><li><span>בחר <b>הוסף למסך הבית</b> או <b>התקן אפליקציה</b>.</span></li><li><span>לחץ <b>הוסף</b> / <b>התקן</b>. זהו!</span></li></ol>`;
+  return `<p style="margin:0">הכי נוח מהטלפון: פתח את הקישור בטלפון ותוסיף למסך הבית.</p>${link}${deferredInstall ? `<button class="btn wide" type="button" id="inst-go">התקן במחשב</button>` : ""}`;
+}
+function openInstall() { $("inst-body").innerHTML = installGuideHTML(); $("inst-ov").hidden = false; }
+$("inst-close").onclick = () => $("inst-ov").hidden = true;
+$("inst-ov").addEventListener("click", async e => {
+  if (e.target.id === "inst-ov") $("inst-ov").hidden = true;
+  if (e.target.id === "inst-go" && deferredInstall) { deferredInstall.prompt(); const r = await deferredInstall.userChoice.catch(() => null); deferredInstall = null; $("inst-ov").hidden = true; if (r && r.outcome === "accepted") toast("מותקן! חפש את האייקון במסך הבית"); }
+  if (e.target.id === "inst-copy") { try { await navigator.clipboard.writeText(appUrl()); toast("הקישור הועתק"); } catch (_) { prompt("העתק את הקישור:", appUrl()); } }
+});
+document.addEventListener("click", e => { if (e.target.closest("[data-install]")) openInstall(); });
+function refreshInstallButtons() { const show = !isStandalone(); document.querySelectorAll("[data-install]").forEach(b => b.hidden = !show); }
+function installTip() {
+  refreshInstallButtons();
+  if (isStandalone() || tryLS(() => localStorage.getItem(LS + "-noinstall"))) return;
+  if (!isIOS && !isAndroid && !deferredInstall) return;
+  const el = $("install-tip");
+  el.innerHTML = `<b style="color:#5AA9FF">📲 שמור את FIT&amp;VIBE במסך הבית</b> ותפתח כמו אפליקציה, בלחיצה אחת. <div class="actions" style="margin-top:8px"><button class="btn small" type="button" data-install>איך עושים?</button><button class="linkbtn" type="button" id="inst-x">לא עכשיו</button></div>`;
+  el.hidden = false;
+  $("inst-x").onclick = () => { tryLS(() => localStorage.setItem(LS + "-noinstall", "1")); el.hidden = true; };
+}
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredInstall = e; refreshInstallButtons(); if (!$("app").hidden) installTip(); });
+addEventListener("appinstalled", () => { deferredInstall = null; $("install-tip").hidden = true; refreshInstallButtons(); });
 
 let started = false, recovering = /type=recovery/.test(location.hash);
 async function startApp(user) {

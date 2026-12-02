@@ -243,3 +243,16 @@ body{min-height:100dvh;padding-top:env(safe-area-inset-top,0px)}
 .search-clients{margin-bottom:10px}
 .install{border-color:rgb(90 169 255 / .5)}
 .photo-ph{background:var(--surface2)}
+
+/* install guide */
+.inst-open{margin-top:-6px}
+.inst{text-align:start;max-height:calc(100dvh - 48px);overflow-y:auto}
+.inst .eyebrow{text-align:center}
+.inst-icon{width:72px;height:72px;border-radius:18px;justify-self:center;box-shadow:0 8px 24px -8px var(--glow)}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:10px;counter-reset:s}
+.steps li{display:grid;grid-template-columns:30px 1fr;gap:10px;align-items:start;font-size:.98rem;line-height:1.5}
+.steps li::before{counter-increment:s;content:counter(s);width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:linear-gradient(135deg,var(--accent2),var(--accent));color:var(--accent-ink)}
+.ico{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--surface2);border:1px solid var(--line);vertical-align:middle;margin-inline:3px}
+.ico svg{width:17px;height:17px;stroke:#5AA9FF;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.inst .warn{background:rgb(255 181 71 / .12);border:1px solid rgb(255 181 71 / .4);border-radius:12px;padding:10px 12px;font-size:.92rem}
+.copyrow{display:flex;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:.85rem;overflow-wrap:anywhere}
